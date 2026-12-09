@@ -33,18 +33,22 @@ import { Button, EmptyState, StatusBadge } from './components/ui/primitives';
 import { ToastRegion, type ToastItem } from './components/ui/ToastRegion';
 import { OverviewView } from './components/views/OverviewView';
 import { SavedPlansView } from './components/views/SavedPlansView';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { useGenerateEvent } from './hooks/useGenerateEvent';
 import {
+  ApiError,
   buildBudgetCsv,
   buildPlanMarkdown,
   loadSavedPlans,
   persistSavedPlans,
+  plansApi,
   triggerFileDownload,
 } from './lib/api';
 import { calculateBudgetMetrics, formatDateLong, formatMoney } from './lib/format';
 import { UI_TRANSITION } from './lib/motion';
 import { revalidateEditedPlan } from './lib/planIntegrity';
 import { SAMPLE_PLANS } from './lib/samplePlans';
+import { AuthPage } from './pages/AuthPage';
 import type {
   AgentStatus,
   BudgetItem,
@@ -57,11 +61,14 @@ type StudioTab = 'overview' | 'agents' | 'schedule' | 'budget' | 'checklist' | '
 
 const ROUTE_TITLES: Record<AppRoute, string> = {
   overview: 'Agent Trio — Backstage OS Event Planner',
+  auth: 'Sign In — Agent Trio',
   create: 'Event Brief Studio — Agent Trio',
   workflow: 'Agent Collaboration Theatre — Agent Trio',
   studio: 'Command Centre — Agent Trio',
   plans: 'Saved Plans — Agent Trio',
 };
+
+const PROTECTED_ROUTES = new Set<AppRoute>(['create', 'workflow', 'studio', 'plans']);
 
 const DEFAULT_DRAFT: LiveBriefDraft = {
   title: '',
@@ -85,6 +92,7 @@ function getInitialRoute(): AppRoute {
     hash === 'studio' ||
     hash === 'workflow' ||
     hash === 'plans' ||
+    hash === 'auth' ||
     hash === 'overview'
   ) {
     return hash;
@@ -92,13 +100,12 @@ function getInitialRoute(): AppRoute {
   return 'overview';
 }
 
-export default function App() {
+function AppShell() {
+  const auth = useAuth();
   const [route, setRoute] = useState<AppRoute>(getInitialRoute);
-  const [plans, setPlans] = useState<EventPlanResult[]>(() => loadSavedPlans());
-  const [activePlanId, setActivePlanId] = useState<string | null>(() => {
-    const initial = loadSavedPlans();
-    return initial[0]?.id ?? null;
-  });
+  const [pendingRoute, setPendingRoute] = useState<AppRoute | null>(null);
+  const [plans, setPlans] = useState<EventPlanResult[]>([]);
+  const [activePlanId, setActivePlanId] = useState<string | null>(null);
   const [demoPlanId, setDemoPlanId] = useState<string | null>(null);
   const [studioTab, setStudioTab] = useState<StudioTab>('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -111,14 +118,34 @@ export default function App() {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
-    const res = persistSavedPlans(plans);
-    if (!res.ok && res.error) {
-      // Surface storage errors only if local plans exist
-      if (plans.length > 0) {
-        console.warn('Unable to persist saved plans:', res.error);
-      }
+    let cancelled = false;
+    if (!auth.isAuthenticated || !auth.user) {
+      setPlans([]);
+      setActivePlanId(null);
+      return;
     }
-  }, [plans]);
+
+    const userId = auth.user.id;
+    plansApi
+      .list()
+      .then((res) => {
+        if (cancelled) return;
+        setPlans(res.data);
+        setActivePlanId(res.data[0]?.id ?? null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.code === 'SUPABASE_NOT_CONFIGURED') {
+          const local = loadSavedPlans(undefined, userId);
+          setPlans(local);
+          setActivePlanId(local[0]?.id ?? null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.isAuthenticated, auth.user]);
 
   useEffect(() => {
     document.title = ROUTE_TITLES[route];
@@ -147,41 +174,66 @@ export default function App() {
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
   }, []);
 
-  const navigate = useCallback((next: AppRoute) => {
-    setRoute(next);
-    window.history.replaceState(null, '', `#${next}`);
-    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
-    requestAnimationFrame(() => {
-      mainRef.current?.focus({ preventScroll: true });
-    });
-  }, []);
+  const navigate = useCallback(
+    (next: AppRoute) => {
+      if (PROTECTED_ROUTES.has(next) && !auth.loading && !auth.isAuthenticated) {
+        setPendingRoute(next);
+        setRoute('auth');
+        window.history.replaceState(null, '', '#auth');
+        return;
+      }
+      if (next === 'auth' && auth.isAuthenticated) {
+        const dest = pendingRoute && pendingRoute !== 'auth' ? pendingRoute : 'create';
+        setPendingRoute(null);
+        setRoute(dest);
+        window.history.replaceState(null, '', `#${dest}`);
+        return;
+      }
+      setRoute(next);
+      window.history.replaceState(null, '', `#${next}`);
+      const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+      requestAnimationFrame(() => {
+        mainRef.current?.focus({ preventScroll: true });
+      });
+    },
+    [auth.isAuthenticated, auth.loading, pendingRoute]
+  );
 
   const handlePlanCreated = useCallback(
     (newPlan: EventPlanResult) => {
       setDemoPlanId(null);
       setPlans((prev) => {
         const next = [newPlan, ...prev];
-        const saveRes = persistSavedPlans(next);
-        if (!saveRes.ok) {
-          pushToast(
-            'Plan generated, but browser storage is full or unavailable—export Markdown/CSV to keep a copy.',
-            'warning'
-          );
+        if (auth.user) {
+          persistSavedPlans(next, undefined, auth.user.id);
         }
         return next;
       });
       setActivePlanId(newPlan.id);
       setJustCompletedPlanId(newPlan.id);
+
+      plansApi.save(newPlan).catch((err) => {
+        if (err instanceof ApiError && err.code === 'SUPABASE_NOT_CONFIGURED' && auth.user) {
+          const saveRes = persistSavedPlans([newPlan, ...plans], undefined, auth.user.id);
+          if (!saveRes.ok) {
+            pushToast(
+              'Plan generated, but browser storage is unavailable—export Markdown/CSV to keep a copy.',
+              'warning'
+            );
+          }
+        }
+      });
+
       const isUnresolved = newPlan.riskReport.verdict === 'Unresolved Issues';
       pushToast(
         isUnresolved
-          ? 'Plan saved in this browser with unresolved audit warnings—review Red Team Report.'
-          : 'Event plan verified and saved in this browser.',
+          ? 'Plan saved with unresolved audit warnings—review Red Team Report.'
+          : 'Event plan verified and saved.',
         isUnresolved ? 'warning' : 'success'
       );
     },
-    [pushToast]
+    [auth.user, plans, pushToast]
   );
 
   const generator = useGenerateEvent(handlePlanCreated);
@@ -218,9 +270,19 @@ export default function App() {
         pushToast('Sample demo plans are read-only examples. Create an Event Brief to edit.', 'info');
         return;
       }
-      setPlans((prev) => prev.map((p) => (p.id === activePlan.id ? updater(p) : p)));
+      const nextPlan = updater(activePlan);
+      setPlans((prev) => {
+        const nextList = prev.map((p) => (p.id === activePlan.id ? nextPlan : p));
+        if (auth.user) {
+          persistSavedPlans(nextList, undefined, auth.user.id);
+        }
+        return nextList;
+      });
+      plansApi.update(nextPlan).catch(() => {
+        // Fallback already persisted per user in localStorage if Supabase is not configured
+      });
     },
-    [activePlan, pushToast]
+    [activePlan, auth.user, pushToast]
   );
 
   const handleScheduleChange = (nextSchedule: ScheduleItem[]) => {
@@ -264,9 +326,23 @@ export default function App() {
       if (activePlanId === planId) {
         setActivePlanId(next[0]?.id ?? null);
       }
+      if (auth.user) {
+        persistSavedPlans(next, undefined, auth.user.id);
+      }
       return next;
     });
-    pushToast('Removed event plan from local archive.', 'info');
+    plansApi.remove(planId).catch(() => {});
+    pushToast('Removed event plan from your workspace.', 'info');
+  };
+
+  const handleLogout = async () => {
+    await auth.logout();
+    setPlans([]);
+    setActivePlanId(null);
+    setDemoPlanId(null);
+    setPendingRoute(null);
+    navigate('overview');
+    pushToast('Signed out cleanly.', 'info');
   };
 
   const STUDIO_TABS: {
@@ -518,6 +594,8 @@ export default function App() {
           onNavigate={navigate}
           onOpenCommandPalette={() => setCmdOpen(true)}
           isGenerating={generator.isRunning}
+          user={auth.user}
+          onLogout={handleLogout}
         />
 
         <div className="sr-only" role="status" aria-live="polite">
@@ -545,8 +623,56 @@ export default function App() {
             />
           )}
 
+          {/* Session Verification Gate for Protected Routes */}
+          {PROTECTED_ROUTES.has(route) && auth.loading && (
+            <div className="panel-card rounded-2xl py-20 px-6 text-center space-y-3 max-w-md mx-auto my-8">
+              <Loader2 className="w-6 h-6 text-[var(--accent)] animate-spin mx-auto" aria-hidden="true" />
+              <div className="font-display text-2xl text-[var(--text-primary)]">
+                Verifying session…
+              </div>
+              <p className="text-xs text-[var(--text-muted)]">
+                Confirming your authenticated workspace with the server.
+              </p>
+            </div>
+          )}
+
+          {/* Route: Auth Page (or Unauthenticated Protected Route Redirect) */}
+          {(route === 'auth' ||
+            (PROTECTED_ROUTES.has(route) && !auth.loading && !auth.isAuthenticated)) &&
+            !auth.isAuthenticated && (
+              <AuthPage
+                redirectNotice={
+                  PROTECTED_ROUTES.has(route) || pendingRoute
+                    ? 'Sign in or create an account to access your Event Brief Studio and saved productions.'
+                    : undefined
+                }
+                onSuccess={() => {
+                  const target =
+                    pendingRoute && pendingRoute !== 'auth'
+                      ? pendingRoute
+                      : PROTECTED_ROUTES.has(route)
+                        ? route
+                        : 'create';
+                  setPendingRoute(null);
+                  setRoute(target);
+                  window.history.replaceState(null, '', `#${target}`);
+                }}
+              />
+            )}
+
+          {route === 'auth' && auth.isAuthenticated && (
+            <OverviewView
+              userPlans={plans}
+              demoPlans={SAMPLE_PLANS}
+              onStartPlanning={() => navigate('create')}
+              onExploreWorkflow={() => navigate('workflow')}
+              onInspectPlan={(planId) => handleOpenPlan(planId, 'overview')}
+              onInspectDemo={handleOpenDemo}
+            />
+          )}
+
           {/* Route: Create Event — Event Brief Studio + Live Preview + Live Theatre */}
-          {route === 'create' && (
+          {route === 'create' && auth.isAuthenticated && (
             <div className="space-y-8">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="min-w-0 space-y-1">
@@ -692,7 +818,7 @@ export default function App() {
           )}
 
           {/* Route: Dedicated Agent Workflow Theatre */}
-          {route === 'workflow' && (
+          {route === 'workflow' && auth.isAuthenticated && (
             <div className="space-y-6">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="space-y-1">
@@ -740,7 +866,7 @@ export default function App() {
           )}
 
           {/* Route: Event Command Centre */}
-          {route === 'studio' && (
+          {route === 'studio' && auth.isAuthenticated && (
             <div className="space-y-6">
               {!activePlan ? (
                 <EmptyState
@@ -1044,7 +1170,7 @@ export default function App() {
           )}
 
           {/* Route: Saved Plans */}
-          {route === 'plans' && (
+          {route === 'plans' && auth.isAuthenticated && (
             <SavedPlansView
               plans={plans}
               activePlanId={activePlan?.id ?? null}
@@ -1079,5 +1205,13 @@ export default function App() {
         <ToastRegion toasts={toasts} onDismiss={dismissToast} />
       </div>
     </MotionConfig>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
   );
 }

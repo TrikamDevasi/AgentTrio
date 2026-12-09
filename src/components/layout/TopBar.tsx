@@ -1,16 +1,19 @@
-import { Command, Plus } from 'lucide-react';
+import { Command, LogIn, LogOut, Plus } from 'lucide-react';
+import type { AuthUser } from '../../lib/api';
 import { Button } from '../ui/primitives';
 
-export type AppRoute = 'overview' | 'create' | 'workflow' | 'studio' | 'plans';
+export type AppRoute = 'overview' | 'auth' | 'create' | 'workflow' | 'studio' | 'plans';
 
 interface TopBarProps {
   activeRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
   onOpenCommandPalette: () => void;
   isGenerating?: boolean;
+  user: AuthUser | null;
+  onLogout: () => void;
 }
 
-const NAV_ITEMS: { id: AppRoute; label: string }[] = [
+const NAV_ITEMS: { id: Exclude<AppRoute, 'auth'>; label: string }[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'create', label: 'Create Event' },
   { id: 'workflow', label: 'Agent Workflow' },
@@ -23,11 +26,12 @@ export function TopBar({
   onNavigate,
   onOpenCommandPalette,
   isGenerating,
+  user,
+  onLogout,
 }: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 bg-[var(--bg-canvas)]/95 backdrop-blur-sm border-b border-[var(--border-subtle)]">
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
-        {/* Identity Mark */}
         <a
           href="#overview"
           onClick={(e) => {
@@ -52,7 +56,6 @@ export function TopBar({
           </span>
         </a>
 
-        {/* Primary Desktop Navigation */}
         <nav
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-1 lg:gap-2 text-xs lg:text-sm font-medium"
@@ -87,7 +90,6 @@ export function TopBar({
           })}
         </nav>
 
-        {/* Actions */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
@@ -96,20 +98,35 @@ export function TopBar({
             className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--border-input)] cursor-pointer transition-colors"
           >
             <Command className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Jump</span>
             <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-[var(--text-caption)]">
               ⌘K
             </kbd>
           </button>
 
+          {user ? (
+            <>
+              <span className="hidden lg:inline-flex items-center px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-secondary)] max-w-[140px] truncate">
+                {user.name}
+              </span>
+              <Button variant="ghost" size="sm" onClick={onLogout} title="Sign Out">
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => onNavigate('auth')}>
+              <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Sign In</span>
+            </Button>
+          )}
+
           <Button variant="primary" size="sm" onClick={() => onNavigate('create')} className="px-3.5 py-2">
             <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-            <span>Create Event</span>
+            <span className="hidden sm:inline">Create Event</span>
           </Button>
         </div>
       </div>
 
-      {/* Responsive Mobile Navigation */}
       <nav
         aria-label="Mobile navigation"
         className="flex md:hidden items-center overflow-x-auto border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 gap-1"

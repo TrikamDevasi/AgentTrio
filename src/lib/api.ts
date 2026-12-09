@@ -2,25 +2,36 @@ import type { EventInput, EventPlanResult, StreamEvent } from '../types/event';
 import { formatDateLong, formatMoney } from './format';
 import { isValidEventPlanResult } from './planIntegrity';
 
-const STORAGE_KEY = 'agent_trio_saved_plans_v1';
+const STORAGE_KEY_PREFIX = 'agent_trio_saved_plans_v1';
 const API_BASE = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ?? '').replace(
   /\/+$/,
   ''
 );
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+}
 
 export function apiUrl(path: string): string {
   const normalized = path.startsWith('/') ? path : `/${path}`;
   return API_BASE ? `${API_BASE}${normalized}` : normalized;
 }
 
+function getStorageKey(userId?: string): string {
+  return userId ? `${STORAGE_KEY_PREFIX}_${userId}` : STORAGE_KEY_PREFIX;
+}
+
 export function loadSavedPlans(
   storage: Pick<Storage, 'getItem'> | undefined = typeof window !== 'undefined'
     ? window.localStorage
-    : undefined
+    : undefined,
+  userId?: string
 ): EventPlanResult[] {
   if (!storage) return [];
   try {
-    const raw = storage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(getStorageKey(userId));
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -37,7 +48,8 @@ export function persistSavedPlans(
   plans: EventPlanResult[],
   storage: Pick<Storage, 'setItem'> | undefined = typeof window !== 'undefined'
     ? window.localStorage
-    : undefined
+    : undefined,
+  userId?: string
 ): { ok: boolean; error?: string } {
   if (!storage) {
     return { ok: false, error: 'Browser storage is unavailable.' };
@@ -46,7 +58,7 @@ export function persistSavedPlans(
     const userPlans = plans.filter(
       (item) => isValidEventPlanResult(item) && item.source === 'ai-live'
     );
-    storage.setItem(STORAGE_KEY, JSON.stringify(userPlans));
+    storage.setItem(getStorageKey(userId), JSON.stringify(userPlans));
     return { ok: true };
   } catch (err) {
     return {
@@ -55,6 +67,111 @@ export function persistSavedPlans(
     };
   }
 }
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly fieldErrors?: Record<string, string>;
+
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    fieldErrors?: Record<string, string>
+  ) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.fieldErrors = fieldErrors;
+  }
+}
+
+async function requestJson<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(apiUrl(path), {
+    ...init,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init.headers ?? {}),
+    },
+  });
+
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = (await response.json()) as Record<string, unknown>;
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) {
+    const fieldErrors =
+      body?.fieldErrors && typeof body.fieldErrors === 'object'
+        ? (body.fieldErrors as Record<string, string>)
+        : undefined;
+    const message =
+      (typeof body?.error === 'string' && body.error) ||
+      (fieldErrors ? Object.values(fieldErrors).join(' ') : '') ||
+      `Request failed with status ${response.status}`;
+    throw new ApiError(
+      message,
+      response.status,
+      typeof body?.code === 'string' ? body.code : undefined,
+      fieldErrors
+    );
+  }
+
+  return body as T;
+}
+
+export const authApi = {
+  register(payload: { name: string; email: string; password: string; confirmPassword: string }) {
+    return requestJson<{ success: true; data: { user: AuthUser } }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  login(payload: { email: string; password: string }) {
+    return requestJson<{ success: true; data: { user: AuthUser } }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  logout() {
+    return requestJson<{ success: true }>('/api/auth/logout', {
+      method: 'POST',
+    });
+  },
+  me() {
+    return requestJson<{ success: true; data: { user: AuthUser } }>('/api/auth/me', {
+      method: 'GET',
+    });
+  },
+};
+
+export const plansApi = {
+  list() {
+    return requestJson<{ success: true; data: EventPlanResult[] }>('/api/plans', {
+      method: 'GET',
+    });
+  },
+  save(plan: EventPlanResult) {
+    return requestJson<{ success: true; data: EventPlanResult }>('/api/plans', {
+      method: 'POST',
+      body: JSON.stringify(plan),
+    });
+  },
+  update(plan: EventPlanResult) {
+    return requestJson<{ success: true; data: EventPlanResult }>(`/api/plans/${plan.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(plan),
+    });
+  },
+  remove(planId: string) {
+    return requestJson<{ success: true }>(`/api/plans/${planId}`, {
+      method: 'DELETE',
+    });
+  },
+};
 
 function parseSseChunk(chunk: string): StreamEvent | null {
   const lines = chunk
@@ -90,6 +207,7 @@ export async function streamGenerateEventPlan(
 ): Promise<void> {
   const response = await fetch(apiUrl('/api/events/generate/stream'), {
     method: 'POST',
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
     signal,
@@ -97,8 +215,10 @@ export async function streamGenerateEventPlan(
 
   if (!response.ok) {
     let message = `Request failed with status ${response.status}`;
+    let code: string | undefined;
     try {
       const errBody = await response.json();
+      code = errBody?.code;
       if (errBody?.fieldErrors) {
         message = Object.values(errBody.fieldErrors).join(' ');
       } else if (errBody?.error) {
@@ -107,7 +227,7 @@ export async function streamGenerateEventPlan(
     } catch {
       // keep fallback message
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status, code);
   }
 
   if (!response.body) {
