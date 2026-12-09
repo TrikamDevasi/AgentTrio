@@ -1,267 +1,377 @@
-import {
-  ArrowRight,
-  CheckCircle2,
-  ClipboardList,
-  Compass,
-  ShieldAlert,
-} from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CheckCircle2, RotateCcw } from 'lucide-react';
+import { motion } from 'motion/react';
+import { useState } from 'react';
 import { formatDateLong, formatMoney } from '../../lib/format';
-import type { EventPlanResult } from '../../types/event';
-import { Button } from '../ui/primitives';
+import { SECTION_TRANSITION, UI_TRANSITION } from '../../lib/motion';
+import type { AgentRole, EventPlanResult } from '../../types/event';
+import { AgentEmblem, Button, StatusBadge } from '../ui/primitives';
 
 interface OverviewViewProps {
   samplePlans: EventPlanResult[];
   onStartPlanning: () => void;
+  onExploreWorkflow: () => void;
   onInspectPlan: (planId: string) => void;
 }
 
-export function OverviewView({ samplePlans, onStartPlanning, onInspectPlan }: OverviewViewProps) {
+const HERO_AGENTS: {
+  role: AgentRole;
+  step: string;
+  name: string;
+  title: string;
+  color: string;
+  bg: string;
+  border: string;
+  summary: string;
+  outputs: string[];
+}[] = [
+  {
+    role: 'mastermind',
+    step: '01',
+    name: 'Mastermind',
+    title: 'Strategic Planner',
+    color: 'text-[var(--agent-mastermind)]',
+    bg: 'bg-[var(--agent-mastermind-bg)]',
+    border: 'border-[var(--agent-mastermind-border)]',
+    summary:
+      'Breaks your event brief into workstreams, budget guardrails, and prioritized tasks for Workhorse.',
+    outputs: ['Workstream Graph', 'Priority Matrix', 'Transition Constraints'],
+  },
+  {
+    role: 'workhorse',
+    step: '02',
+    name: 'Workhorse',
+    title: 'Execution Specialist',
+    color: 'text-[#9B6B1E]',
+    bg: 'bg-[var(--agent-workhorse-bg)]',
+    border: 'border-[var(--agent-workhorse-border)]',
+    summary:
+      'Drafts minute-by-minute run of show blocks, category budget splits, and owner-assigned checklists.',
+    outputs: ['Chronological Schedule', 'Budget Allocation', 'Ops Checklist'],
+  },
+  {
+    role: 'devils-advocate',
+    step: '03',
+    name: "Devil's Advocate",
+    title: 'Critical Reviewer',
+    color: 'text-[var(--agent-advocate)]',
+    bg: 'bg-[var(--agent-advocate-bg)]',
+    border: 'border-[var(--agent-advocate-border)]',
+    summary:
+      'Runs deterministic math & overlap checks, hunts hidden risks, requests revisions, and audits Round 2 fixes.',
+    outputs: ['Clash & Math Audit', 'Revision Loop Trigger', 'Final Verdict Stamp'],
+  },
+];
+
+export function OverviewView({
+  samplePlans,
+  onStartPlanning,
+  onExploreWorkflow,
+  onInspectPlan,
+}: OverviewViewProps) {
+  const [selectedRole, setSelectedRole] = useState<AgentRole>('devils-advocate');
+  const activeAgent = HERO_AGENTS.find((a) => a.role === selectedRole) ?? HERO_AGENTS[2];
+
   return (
-    <div className="space-y-12 sm:space-y-14">
-      {/* Hero Section: Clear Product Pitch + Meaningful Revision Architecture Panel */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch pt-2 sm:pt-4">
-        <div className="lg:col-span-7 flex flex-col justify-between space-y-6 min-w-0">
+    <div className="space-y-16 sm:space-y-20">
+      {/* Editorial Hero Composition */}
+      <motion.section
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SECTION_TRANSITION}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pt-2 sm:pt-4"
+      >
+        {/* Left Editorial Column */}
+        <div className="lg:col-span-6 space-y-7 min-w-0">
+          <div className="inline-flex items-center gap-2.5 text-[11px] font-mono uppercase tracking-[0.14em] text-[var(--text-muted)]">
+            <span className="w-5 h-px bg-[var(--accent)]" aria-hidden="true" />
+            <span>Backstage OS · Multi-Agent Production</span>
+          </div>
+
           <div className="space-y-4">
-            <h1 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-[var(--text-primary)] tracking-[-0.025em] leading-[1.1]">
-              Three specialized AI agents plan, audit, and fix your event before day one.
+            <h1 className="font-display text-[2.75rem] sm:text-[3.75rem] xl:text-[4.35rem] leading-[1.01] tracking-[-0.02em] text-[var(--text-primary)]">
+              Events don&apos;t <em className="italic text-[var(--accent)]">organise</em>{' '}
+              themselves.
+              <br />
+              Your AI team <em className="italic">does.</em>
             </h1>
-            <p className="text-base text-[var(--text-muted)] leading-[1.6] max-w-[62ch]">
-              A single AI drafts quickly but misses overspending, clashing timings, and forgotten
-              essentials. Enter your event type, date, budget, and guest count—then watch
-              Mastermind, Workhorse, and Devil&apos;s Advocate build and stress-test a ready-to-run
-              schedule, budget split, and operational checklist.
+            <p className="text-base sm:text-[17px] text-[var(--text-secondary)] leading-[1.6] max-w-[54ch]">
+              From the first idea to the final checklist, three specialised agents collaborate to
+              build, challenge and verify your event plan.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Button variant="primary" size="md" onClick={onStartPlanning} className="px-5 py-2.5">
-              <span>Create Event Plan</span>
-              <ArrowRight
-                className="w-4 h-4 rtl:-scale-x-100"
-                strokeWidth={2}
-                absoluteStrokeWidth
-                aria-hidden="true"
-              />
+            <Button variant="primary" size="lg" onClick={onStartPlanning}>
+              <span>Create an Event</span>
+              <ArrowRight className="w-4 h-4 rtl:-scale-x-100" strokeWidth={2} aria-hidden="true" />
             </Button>
 
-            {samplePlans[0] && (
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => onInspectPlan(samplePlans[0].id)}
-                className="px-5 py-2.5"
-              >
-                Inspect Audited Sample
-              </Button>
-            )}
+            <Button variant="secondary" size="lg" onClick={onExploreWorkflow}>
+              <span>Explore Agent Workflow</span>
+            </Button>
+          </div>
+
+          <div className="pt-4 border-t border-[var(--border-subtle)] grid grid-cols-3 gap-4 max-w-lg text-xs">
+            <div>
+              <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                Tagline
+              </div>
+              <div className="font-medium text-[var(--text-primary)] mt-1">
+                One plan you can trust
+              </div>
+            </div>
+            <div>
+              <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                Verification
+              </div>
+              <div className="font-medium text-[var(--text-primary)] mt-1">
+                Round 1 + Round 2 Audit
+              </div>
+            </div>
+            <div>
+              <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                Guardrails
+              </div>
+              <div className="font-medium text-[var(--text-primary)] mt-1">
+                Deterministic Checks
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Architectural Trio Workflow Panel */}
-        <aside
-          aria-label="Multi-agent revision loop overview"
-          className="lg:col-span-5 panel-card rounded-xl p-5 sm:p-6 flex flex-col justify-between space-y-5"
-        >
-          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3.5 gap-3">
-            <h2 className="font-sans text-sm font-bold text-[var(--text-primary)]">
-              How the Revision Loop Works
-            </h2>
-            <span className="text-xs font-mono tabular-nums text-[var(--text-caption)] shrink-0">
-              3 Agents · 5 Steps
-            </span>
-          </div>
+        {/* Right Custom Collaborative Blueprint Canvas */}
+        <div className="lg:col-span-6">
+          <div className="panel-dossier rounded-2xl overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-muted)] flex items-center justify-between gap-3">
+              <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Collaborative Architecture
+              </span>
+              <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                Mastermind → Workhorse ↺ Devil&apos;s Advocate
+              </span>
+            </div>
 
-          <ol className="space-y-4">
-            <li className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-[var(--agent-mastermind-bg)] border border-[var(--agent-mastermind-border)] flex items-center justify-center shrink-0 mt-0.5">
-                <Compass
-                  className="w-4 h-4 text-[var(--agent-mastermind)]"
-                  strokeWidth={2}
-                  absoluteStrokeWidth
-                  aria-hidden="true"
-                />
+            <div className="p-5 sm:p-6 studio-grid-bg space-y-5">
+              {/* Interactive Connected Agent Graph */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 relative">
+                {HERO_AGENTS.map((agent, idx) => {
+                  const isSelected = selectedRole === agent.role;
+                  return (
+                    <button
+                      key={agent.role}
+                      type="button"
+                      onClick={() => setSelectedRole(agent.role)}
+                      aria-pressed={isSelected}
+                      className={`text-left rounded-xl p-4 border transition-[border-color,box-shadow,transform] duration-150 cursor-pointer relative ${
+                        isSelected
+                          ? 'bg-[var(--bg-surface)] border-[var(--text-primary)] shadow-[var(--shadow-card)] -translate-y-0.5'
+                          : 'bg-[var(--bg-surface)]/95 border-[var(--border-subtle)] hover:border-[var(--border-default)]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span
+                          className={`w-9 h-9 rounded-lg border flex items-center justify-center ${agent.bg} ${agent.border} ${agent.color}`}
+                        >
+                          <AgentEmblem role={agent.role} size={18} />
+                        </span>
+                        <span className="font-mono text-[11px] text-[var(--text-caption)] tabular-nums">
+                          {agent.step}
+                        </span>
+                      </div>
+                      <div className="text-sm font-semibold text-[var(--text-primary)]">
+                        {agent.name}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        {agent.title}
+                      </div>
+                      {idx < HERO_AGENTS.length - 1 && (
+                        <span
+                          aria-hidden="true"
+                          className="hidden sm:flex items-center justify-center w-5 h-5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)] text-[10px] font-mono absolute -right-4 top-1/2 -translate-y-1/2 z-10"
+                        >
+                          →
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[var(--text-primary)]">01. Mastermind</div>
-                <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
-                  Decomposes your event constraints into workstreams, budget ratios, and transition
-                  rules.
-                </p>
-              </div>
-            </li>
 
-            <li className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-[var(--agent-workhorse-bg)] border border-[var(--agent-workhorse-border)] flex items-center justify-center shrink-0 mt-0.5">
-                <ClipboardList
-                  className="w-4 h-4 text-[var(--agent-workhorse)]"
-                  strokeWidth={2}
-                  absoluteStrokeWidth
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[var(--text-primary)]">02. Workhorse</div>
-                <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
-                  Drafts the chronological schedule, exact category budget split, and owner-assigned
-                  checklist.
-                </p>
-              </div>
-            </li>
-
-            <li className="flex items-start gap-3">
-              <div className="w-8 h-8 rounded-lg bg-[var(--agent-advocate-bg)] border border-[var(--agent-advocate-border)] flex items-center justify-center shrink-0 mt-0.5">
-                <ShieldAlert
-                  className="w-4 h-4 text-[var(--agent-advocate)]"
-                  strokeWidth={2}
-                  absoluteStrokeWidth
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-bold text-[var(--text-primary)]">
-                  03. Devil&apos;s Advocate
+              {/* Revision Return Loop Bar */}
+              <div className="rounded-xl bg-[var(--bg-surface)] border border-dashed border-[var(--border-default)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="inline-flex items-center gap-2 text-[var(--text-secondary)]">
+                  <RotateCcw
+                    className="w-3.5 h-3.5 text-[var(--agent-advocate)] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="font-semibold text-[var(--text-primary)]">
+                      Verification Loop:
+                    </strong>{' '}
+                    Devil&apos;s Advocate returns errors to Workhorse, then runs a genuine Round 2
+                    re-audit.
+                  </span>
                 </div>
-                <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
-                  Audits math, time overlaps, crowd bottlenecks, and forgotten essentials—sending
-                  flaws back to Workhorse for a verified revision pass.
-                </p>
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[var(--status-success)] shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  Zero unverified approvals
+                </span>
               </div>
-            </li>
-          </ol>
 
-          <div className="pt-3.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--status-success)]">
-              <CheckCircle2
-                className="w-3.5 h-3.5 shrink-0"
-                strokeWidth={2}
-                absoluteStrokeWidth
-                aria-hidden="true"
-              />
-              Deterministic math &amp; clash validators
-            </span>
-            <span className="font-mono tabular-nums text-[var(--text-caption)] shrink-0">
-              Zero overlaps
-            </span>
-          </div>
-        </aside>
-      </section>
-
-      {/* Deliverables Breakdown: Unified Architectural Ledger Strip (no repeated identical cards) */}
-      <section className="border-t border-[var(--border-subtle)] pt-10 space-y-6">
-        <div className="max-w-[62ch]">
-          <h2 className="font-display text-2xl font-bold tracking-[-0.015em] leading-[1.2] text-[var(--text-primary)]">
-            Practical deliverables built for live execution
-          </h2>
-          <p className="text-sm text-[var(--text-muted)] mt-1.5 leading-relaxed">
-            Every plan opens in Plan Studio where you can adjust line items, add sessions, check off
-            tasks, and export clean Markdown or CSV files.
-          </p>
-        </div>
-
-        <div className="panel-card rounded-xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--border-subtle)]">
-          <div className="p-5 sm:p-6 space-y-1.5">
-            <h3 className="font-sans text-base font-bold text-[var(--text-primary)]">
-              Clash-Free Schedule
-            </h3>
-            <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-              Minute-accurate run of show spanning setup, arrival, program, breaks, and
-              wrap-up—with real-time overlap detection whenever you edit blocks.
-            </p>
-          </div>
-
-          <div className="p-5 sm:p-6 space-y-1.5">
-            <h3 className="font-sans text-base font-bold text-[var(--text-primary)]">
-              Audited Budget Split
-            </h3>
-            <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-              Interactive category ledger enforcing your hard budget cap, per-guest cost ratios, and
-              a protected 5%–10% contingency reserve.
-            </p>
-          </div>
-
-          <div className="p-5 sm:p-6 space-y-1.5">
-            <h3 className="font-sans text-base font-bold text-[var(--text-primary)]">
-              Checklist &amp; Risk Playbook
-            </h3>
-            <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-              Owner-assigned tasks from T-21 days through Day-of teardown, paired with Devil&apos;s
-              Advocate audit diffs and contingency plans.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* Ready-to-Inspect Audited Plans */}
-      <section className="border-t border-[var(--border-subtle)] pt-10 space-y-5">
-        <div className="max-w-[62ch]">
-          <h2 className="font-display text-2xl font-bold tracking-[-0.015em] leading-[1.2] text-[var(--text-primary)]">
-            Audited Reference Plans
-          </h2>
-          <p className="text-sm text-[var(--text-muted)] mt-1.5 leading-relaxed">
-            Open a complete multi-agent run to inspect the schedule, budget ledger, checklist, and
-            revision history immediately.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {samplePlans.slice(0, 2).map((plan) => {
-            const fixedCount = plan.riskReport.findings.filter(
-              (f) => f.status === 'Fixed in Revision'
-            ).length;
-
-            return (
-              <article
-                key={plan.id}
-                className="panel-card rounded-xl p-5 flex flex-col justify-between space-y-4 transition-colors duration-150 hover:border-[var(--border-default)]"
+              {/* Selected Node Detail Strip */}
+              <motion.div
+                key={activeAgent.role}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={UI_TRANSITION}
+                className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 space-y-3"
               >
-                <div className="space-y-2 min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-caption)]">
-                    <span className="font-semibold text-[var(--text-secondary)]">
-                      {plan.input.eventType}
-                    </span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">{formatDateLong(plan.input.date)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">{plan.input.guests} guests</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono tabular-nums">
-                      {formatMoney(plan.input.budget, plan.input.currency)}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-mono uppercase tracking-[0.08em] ${activeAgent.color}`}>
+                      {activeAgent.step} · {activeAgent.name}
                     </span>
                   </div>
-                  <h3 className="font-display text-lg font-bold tracking-[-0.01em] text-[var(--text-primary)] break-words">
+                  <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                    {activeAgent.title}
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm text-[var(--text-secondary)] leading-relaxed">
+                  {activeAgent.summary}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeAgent.outputs.map((item) => (
+                    <StatusBadge key={item} tone="neutral">
+                      {item}
+                    </StatusBadge>
+                  ))}
+                </div>
+              </motion.div>
+            </div>
+          </div>
+        </div>
+      </motion.section>
+
+      {/* Capabilities Architectural Strip */}
+      <section className="border-t border-[var(--border-subtle)] pt-12 space-y-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1.5 max-w-xl">
+            <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+              Studio Modules
+            </div>
+            <h2 className="font-display text-3xl sm:text-4xl text-[var(--text-primary)] leading-[1.1]">
+              Built like an operations control room, not a prompt box.
+            </h2>
+          </div>
+          <Button variant="ghost" size="sm" onClick={onStartPlanning}>
+            <span>Launch Brief Studio</span>
+            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+
+        <div className="panel-card rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
+          {[
+            {
+              num: '01',
+              title: 'Event Brief Studio',
+              body: 'Split-screen production brief with live identity preview, calendar date validation, and budget guardrails.',
+            },
+            {
+              num: '02',
+              title: 'Cinematic Run of Show',
+              body: 'Expandable phase timeline with automatic duration math and real-time overlap detection.',
+            },
+            {
+              num: '03',
+              title: 'Budget Intelligence',
+              body: 'Segmented allocation rail, inline editing, per-guest ratios, and protected contingency reserve.',
+            },
+            {
+              num: '04',
+              title: 'Red Team Audit',
+              body: 'Issue-by-issue findings, verified Round 1 → Round 2 revision diffs, and unambiguous verdict stamps.',
+            },
+          ].map((mod) => (
+            <div key={mod.num} className="p-6 space-y-2.5">
+              <div className="font-mono text-xs text-[var(--accent)] tabular-nums">{mod.num}</div>
+              <h3 className="text-base font-semibold text-[var(--text-primary)]">{mod.title}</h3>
+              <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
+                {mod.body}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Audited Sample Briefs Ledger */}
+      {samplePlans.length > 0 && (
+        <section className="border-t border-[var(--border-subtle)] pt-12 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                Reference Productions
+              </div>
+              <h2 className="font-display text-3xl text-[var(--text-primary)]">
+                Inspect Audited Event Plans
+              </h2>
+            </div>
+            <span className="text-xs text-[var(--text-muted)]">
+              Sample &amp; locally saved plans open directly in Command Centre
+            </span>
+          </div>
+
+          <div className="panel-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
+            {samplePlans.slice(0, 3).map((plan) => (
+              <div
+                key={plan.id}
+                className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[var(--bg-hover)] transition-colors"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <StatusBadge tone={plan.source === 'ai-live' ? 'accent' : 'neutral'}>
+                      {plan.source === 'ai-live' ? 'Live AI Plan' : 'Sample Brief'}
+                    </StatusBadge>
+                    <span className="font-medium text-[var(--text-secondary)]">
+                      {plan.input.eventType}
+                    </span>
+                    <span aria-hidden="true" className="text-[var(--border-default)]">
+                      ·
+                    </span>
+                    <span className="font-mono tabular-nums text-[var(--text-muted)]">
+                      {formatDateLong(plan.input.date)}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-2xl text-[var(--text-primary)] break-words">
                     {plan.input.title}
                   </h3>
-                  <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                    {plan.riskReport.executiveSummary}
+                  <p className="text-xs text-[var(--text-muted)] max-w-2xl line-clamp-1">
+                    {plan.mastermind.strategySummary}
                   </p>
                 </div>
 
-                <div className="pt-3.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-[var(--text-muted)] tabular-nums">
-                    {plan.schedule.length} sessions · {plan.checklist.length} tasks ·{' '}
-                    <span className="font-semibold text-[var(--status-success)]">
-                      {fixedCount} issues fixed
-                    </span>
+                <div className="flex flex-wrap items-center gap-5 shrink-0">
+                  <div className="text-left md:text-right">
+                    <div className="font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+                      {formatMoney(plan.input.budget, plan.input.currency)}
+                    </div>
+                    <div className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                      {plan.input.guests} guests · {plan.riskReport.verdict}
+                    </div>
                   </div>
                   <Button
-                    variant="ghost"
+                    variant="secondary"
                     size="sm"
                     onClick={() => onInspectPlan(plan.id)}
                   >
-                    <span>Open in Studio</span>
-                    <ArrowRight
-                      className="w-3.5 h-3.5 rtl:-scale-x-100"
-                      strokeWidth={2}
-                      absoluteStrokeWidth
-                      aria-hidden="true"
-                    />
+                    <span>Open Plan</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

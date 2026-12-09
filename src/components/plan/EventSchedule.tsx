@@ -1,10 +1,19 @@
-import { AlertTriangle, CheckCircle2, Plus, Search, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  MapPin,
+  Plus,
+  Search,
+  Trash2,
+  User,
+} from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { detectScheduleClashes, formatDuration, parseTimeMinutes } from '../../lib/format';
 import { UI_TRANSITION } from '../../lib/motion';
 import type { ScheduleItem } from '../../types/event';
-import { Button } from '../ui/primitives';
+import { Button, StatusBadge } from '../ui/primitives';
 
 interface EventScheduleProps {
   items: ScheduleItem[];
@@ -20,10 +29,22 @@ const PHASES: Array<'All' | ScheduleItem['phase']> = [
   'Wrap-Up',
 ];
 
+const PHASE_ACCENT: Record<
+  ScheduleItem['phase'],
+  { dot: string; tone: 'neutral' | 'mastermind' | 'accent' | 'workhorse' | 'success'; label: string }
+> = {
+  Setup: { dot: 'bg-[#77766F]', tone: 'neutral', label: 'Preparation' },
+  Arrival: { dot: 'bg-[var(--agent-mastermind)]', tone: 'mastermind', label: 'Registration' },
+  'Main Program': { dot: 'bg-[var(--accent)]', tone: 'accent', label: 'Main Event' },
+  'Food & Break': { dot: 'bg-[var(--agent-workhorse)]', tone: 'workhorse', label: 'Break & Catering' },
+  'Wrap-Up': { dot: 'bg-[var(--status-success)]', tone: 'success', label: 'Closing' },
+};
+
 export function EventSchedule({ items, onChange }: EventScheduleProps) {
   const [phaseFilter, setPhaseFilter] = useState<'All' | ScheduleItem['phase']>('All');
   const [query, setQuery] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const [newTitle, setNewTitle] = useState('');
   const [newStart, setNewStart] = useState('14:00');
@@ -79,11 +100,12 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
       id: `sch-custom-${Date.now()}`,
       startTime: newStart,
       endTime: newEnd,
+      durationMinutes: en - s,
       title: newTitle.trim(),
       phase: newPhase,
       location: newLocation.trim() || 'Main Area',
       owner: newOwner.trim() || 'Event Lead',
-      notes: 'Added by organizer in Plan Studio.',
+      notes: 'Added by organizer in Command Centre.',
     };
 
     onChange([...items, created].sort((a, b) => a.startTime.localeCompare(b.startTime)));
@@ -99,35 +121,30 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
   };
 
   return (
-    <section className="panel-card rounded-xl overflow-hidden">
+    <section className="panel-card rounded-2xl overflow-hidden">
       {/* Toolbar */}
-      <div className="p-4 sm:p-5 border-b border-[var(--border-subtle)] space-y-4">
+      <div className="p-5 sm:p-6 border-b border-[var(--border-subtle)] space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
-              Run of Show Schedule
-            </h2>
-            <div className="flex items-center gap-2 text-xs mt-1">
+          <div className="space-y-1 min-w-0">
+            <div className="font-mono text-[11px] uppercase tracking-[0.1em] text-[var(--text-muted)]">
+              Cinematic Run of Show
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="font-display text-2xl sm:text-3xl text-[var(--text-primary)]">
+                Event Timeline
+              </h2>
               {clashes.length === 0 ? (
-                <span className="inline-flex items-center gap-1.5 text-[var(--status-success)] font-medium">
-                  <CheckCircle2
-                    className="w-3.5 h-3.5 shrink-0"
-                    strokeWidth={2}
-                    absoluteStrokeWidth
-                    aria-hidden="true"
-                  />
-                  Verified clash-free across {items.length} time blocks
-                </span>
+                <StatusBadge tone="success">
+                  <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                  <span>Clash-free · {items.length} blocks</span>
+                </StatusBadge>
               ) : (
-                <span className="inline-flex items-center gap-1.5 text-[var(--status-error)] font-semibold">
-                  <AlertTriangle
-                    className="w-3.5 h-3.5 shrink-0"
-                    strokeWidth={2}
-                    absoluteStrokeWidth
-                    aria-hidden="true"
-                  />
-                  {clashes.length} timing clash{clashes.length > 1 ? 'es' : ''} detected
-                </span>
+                <StatusBadge tone="error">
+                  <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                  <span>
+                    {clashes.length} clash{clashes.length > 1 ? 'es' : ''} detected
+                  </span>
+                </StatusBadge>
               )}
             </div>
           </div>
@@ -137,9 +154,8 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
             size="sm"
             aria-expanded={showAdd}
             onClick={() => setShowAdd((prev) => !prev)}
-            className="px-3.5 py-2"
           >
-            <Plus className="w-3.5 h-3.5" strokeWidth={2} absoluteStrokeWidth aria-hidden="true" />
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{showAdd ? 'Cancel' : 'Add Session'}</span>
           </Button>
         </div>
@@ -147,9 +163,11 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
         {clashes.length > 0 && (
           <div
             role="alert"
-            className="rounded-lg border border-[var(--status-error-border)] bg-[var(--status-error-bg)] p-3.5 space-y-1"
+            className="rounded-xl border border-[var(--status-error-border)] bg-[var(--status-error-bg)] p-3.5 space-y-1"
           >
-            <div className="text-xs font-semibold text-red-950">Schedule Overlaps Detected</div>
+            <div className="text-xs font-semibold text-[var(--status-error)]">
+              Scheduling Conflicts Detected
+            </div>
             {clashes.map((c, idx) => (
               <p key={idx} className="text-xs text-[var(--status-error)]">
                 {c.message}
@@ -167,7 +185,7 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
               exit={{ opacity: 0, y: -4 }}
               transition={UI_TRANSITION}
               onSubmit={handleAddSession}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 space-y-3"
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)] p-4 space-y-3"
             >
               <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
                 <div className="sm:col-span-2">
@@ -182,8 +200,8 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
                     type="text"
                     value={newTitle}
                     onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="e.g. VIP Photo Op"
-                    className="input-field w-full px-3 py-1.5 text-base sm:text-sm rounded-md"
+                    placeholder="e.g. Speaker Soundcheck"
+                    className="input-field w-full px-3 py-1.5 text-base sm:text-sm rounded-lg"
                   />
                 </div>
                 <div>
@@ -198,7 +216,7 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
                     type="time"
                     value={newStart}
                     onChange={(e) => setNewStart(e.target.value)}
-                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm font-mono tabular-nums rounded-md"
+                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm font-mono tabular-nums rounded-lg"
                   />
                 </div>
                 <div>
@@ -213,7 +231,7 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
                     type="time"
                     value={newEnd}
                     onChange={(e) => setNewEnd(e.target.value)}
-                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm font-mono tabular-nums rounded-md"
+                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm font-mono tabular-nums rounded-lg"
                   />
                 </div>
                 <div>
@@ -227,7 +245,7 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
                     id="new-sch-phase"
                     value={newPhase}
                     onChange={(e) => setNewPhase(e.target.value as ScheduleItem['phase'])}
-                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm rounded-md"
+                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm rounded-lg"
                   >
                     {PHASES.filter((p) => p !== 'All').map((p) => (
                       <option key={p} value={p}>
@@ -248,31 +266,25 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
                     type="text"
                     value={newOwner}
                     onChange={(e) => setNewOwner(e.target.value)}
-                    placeholder="Stage Lead"
-                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm rounded-md"
+                    placeholder="Ops Lead"
+                    className="input-field w-full px-2.5 py-1.5 text-base sm:text-sm rounded-lg"
                   />
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex-1 min-w-[200px]">
-                  <label htmlFor="new-sch-location" className="sr-only">
-                    Location
-                  </label>
-                  <input
-                    id="new-sch-location"
-                    type="text"
-                    value={newLocation}
-                    onChange={(e) => setNewLocation(e.target.value)}
-                    placeholder="Location (optional, e.g. Main Hall)"
-                    className="input-field w-full sm:max-w-xs px-3 py-1.5 text-base sm:text-sm rounded-md"
-                  />
-                </div>
+                <input
+                  id="new-sch-loc"
+                  type="text"
+                  aria-label="Session location"
+                  value={newLocation}
+                  onChange={(e) => setNewLocation(e.target.value)}
+                  placeholder="Location (optional)"
+                  className="input-field w-full sm:w-64 px-3 py-1.5 text-base sm:text-sm rounded-lg"
+                />
                 <div className="flex items-center gap-3">
                   {addError && (
-                    <span className="text-xs font-medium text-[var(--status-error)]">
-                      {addError}
-                    </span>
+                    <span className="text-xs font-medium text-[var(--status-error)]">{addError}</span>
                   )}
                   <Button type="submit" variant="neutral" size="sm">
                     Save Session
@@ -283,8 +295,8 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
           )}
         </AnimatePresence>
 
-        {/* Filter & Search Row */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Phase Filters & Search */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="scroll-region filter-group">
             {PHASES.map((phase) => (
               <button
@@ -299,178 +311,144 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
             ))}
           </div>
 
-          <div className="relative sm:w-64">
+          <div className="relative md:w-64">
             <Search
               className="w-4 h-4 text-[var(--text-caption)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              strokeWidth={1.75}
-              absoluteStrokeWidth
               aria-hidden="true"
             />
             <label htmlFor="schedule-search" className="sr-only">
-              Filter schedule
+              Filter schedule sessions
             </label>
             <input
               id="schedule-search"
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search sessions, owners…"
+              placeholder="Search sessions, rooms, owners…"
               className="input-field w-full pl-9 pr-3 py-1.5 text-base sm:text-sm rounded-lg"
             />
           </div>
         </div>
       </div>
 
+      {/* Vertical Editorial Timeline */}
       {filtered.length === 0 ? (
-        <div className="py-12 px-6 text-center text-sm text-[var(--text-muted)]">
-          No schedule blocks match your current filter.
+        <div className="py-12 px-4 text-center text-sm text-[var(--text-muted)]">
+          No sessions match this filter.
         </div>
       ) : (
-        <>
-          {/* Mobile stacked timeline (<768px) */}
-          <ul className="divide-y divide-[var(--border-subtle)] md:hidden">
+        <div className="p-5 sm:p-6">
+          <ol className="relative space-y-3 before:content-[''] before:absolute before:left-[11px] sm:before:left-[126px] before:top-3 before:bottom-3 before:w-px before:bg-[var(--border-subtle)]">
             {filtered.map((item) => {
-              const isClashing = clashingIds.has(item.id);
+              const hasClash = clashingIds.has(item.id);
+              const meta = PHASE_ACCENT[item.phase] ?? PHASE_ACCENT['Main Program'];
+              const isExpanded = expandedId === item.id;
+              const duration = formatDuration(item.startTime, item.endTime);
+
               return (
-                <li
-                  key={item.id}
-                  className={`p-4 space-y-2 ${isClashing ? 'bg-[var(--status-error-bg)]' : ''}`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-0.5 min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                        <span className="font-mono font-semibold tabular-nums text-[var(--text-primary)]">
-                          {item.startTime} – {item.endTime}
-                        </span>
-                        <span className="font-mono tabular-nums text-[var(--text-caption)]">
-                          ({formatDuration(item.startTime, item.endTime)})
-                        </span>
-                        <span className="text-[var(--text-muted)]">· {item.phase}</span>
-                      </div>
-                      {isClashing && (
-                        <div className="text-xs font-semibold text-[var(--status-error)]">
-                          Time Clash
-                        </div>
-                      )}
+                <li key={item.id} className="relative flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-5 pl-7 sm:pl-0">
+                  {/* Left Time Column (Desktop) */}
+                  <div className="sm:w-[110px] shrink-0 sm:text-right pt-0.5 sm:pt-3">
+                    <div className="font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)]">
+                      {item.startTime}–{item.endTime}
                     </div>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => handleDelete(item.id)}
-                      aria-label={`Remove session ${item.title}`}
-                      className="p-2"
-                    >
-                      <Trash2
-                        className="w-4 h-4"
-                        strokeWidth={1.75}
-                        absoluteStrokeWidth
-                        aria-hidden="true"
-                      />
-                    </Button>
+                    <div className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                      {duration}
+                    </div>
                   </div>
 
-                  <div className="font-semibold text-sm text-[var(--text-primary)] break-words">
-                    {item.title}
-                  </div>
-                  {item.notes && (
-                    <p className="text-xs text-[var(--text-muted)] leading-relaxed">{item.notes}</p>
-                  )}
-                  <div className="text-xs text-[var(--text-caption)] pt-0.5">
-                    <span className="font-medium text-[var(--text-secondary)]">
-                      {item.location}
-                    </span>{' '}
-                    · {item.owner}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  {/* Timeline Marker */}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute left-[7px] sm:left-[122px] top-2 sm:top-4 w-2.5 h-2.5 rounded-full ring-4 ring-[var(--bg-surface)] ${
+                      hasClash ? 'bg-[var(--status-error)]' : meta.dot
+                    }`}
+                  />
 
-          {/* Desktop table (>=768px) */}
-          <div
-            tabIndex={0}
-            role="region"
-            aria-label="Run of show schedule table"
-            className="scroll-region hidden md:block overflow-x-auto"
-          >
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="table-head">
-                  <th className="py-3 px-4 w-36">Time Window</th>
-                  <th className="py-3 px-4 w-20">Duration</th>
-                  <th className="py-3 px-4">Session &amp; Operational Notes</th>
-                  <th className="py-3 px-4 w-32">Phase</th>
-                  <th className="py-3 px-4 w-44">Location &amp; Owner</th>
-                  <th className="py-3 px-4 w-12 text-right">
-                    <span className="sr-only">Remove</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-subtle)] text-sm">
-                {filtered.map((item) => {
-                  const isClashing = clashingIds.has(item.id);
-                  return (
-                    <tr
-                      key={item.id}
-                      className={
-                        isClashing
-                          ? 'bg-[var(--status-error-bg)] hover:bg-red-100/70 transition-colors duration-100'
-                          : 'table-row'
-                      }
-                    >
-                      <td className="py-3.5 px-4 align-top font-mono text-xs font-semibold tabular-nums text-[var(--text-primary)] whitespace-nowrap">
-                        {item.startTime} – {item.endTime}
-                        {isClashing && (
-                          <div className="text-xs font-sans font-semibold text-[var(--status-error)] mt-0.5">
-                            Time Clash
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 align-top font-mono text-xs tabular-nums text-[var(--text-caption)] whitespace-nowrap">
-                        {formatDuration(item.startTime, item.endTime)}
-                      </td>
-                      <td className="py-3.5 px-4 align-top">
-                        <div className="font-semibold text-[var(--text-primary)] break-words">
+                  {/* Expandable Session Card */}
+                  <div
+                    className={`flex-1 min-w-0 rounded-xl border transition-colors ${
+                      hasClash
+                        ? 'border-[var(--status-error-border)] bg-[var(--status-error-bg)]'
+                        : isExpanded
+                          ? 'border-[var(--border-default)] bg-[var(--bg-muted)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--border-default)]'
+                    }`}
+                  >
+                    <div className="p-3.5 sm:p-4 flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                        className="flex-1 text-left min-w-0 cursor-pointer space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <StatusBadge tone={hasClash ? 'error' : meta.tone}>
+                            {item.phase} · {meta.label}
+                          </StatusBadge>
+                          {hasClash && (
+                            <span className="text-[11px] font-mono font-semibold text-[var(--status-error)]">
+                              OVERLAP
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-sm sm:text-base font-semibold text-[var(--text-primary)] break-words">
                           {item.title}
                         </div>
-                        {item.notes && (
-                          <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
-                            {item.notes}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 align-top text-xs font-medium text-[var(--text-secondary)] whitespace-nowrap">
-                        {item.phase}
-                      </td>
-                      <td className="py-3.5 px-4 align-top text-xs text-[var(--text-muted)]">
-                        <div className="font-medium text-[var(--text-primary)]">
-                          {item.location}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-muted)]">
+                          <span className="inline-flex items-center gap-1">
+                            <User className="w-3 h-3" aria-hidden="true" />
+                            {item.owner}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3 h-3" aria-hidden="true" />
+                            {item.location}
+                          </span>
                         </div>
-                        <div className="text-[var(--text-caption)] mt-0.5">{item.owner}</div>
-                      </td>
-                      <td className="py-3.5 px-4 align-top text-right">
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : item.id)}
+                          aria-label={isExpanded ? `Collapse ${item.title}` : `Expand ${item.title}`}
+                          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        >
+                          <ChevronDown
+                            className={`w-4 h-4 transition-transform duration-150 ${
+                              isExpanded ? 'rotate-180' : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
                         <Button
                           variant="danger"
                           size="sm"
                           onClick={() => handleDelete(item.id)}
                           aria-label={`Remove session ${item.title}`}
-                          className="p-2"
+                          className="p-1.5"
                         >
-                          <Trash2
-                            className="w-4 h-4"
-                            strokeWidth={1.75}
-                            absoluteStrokeWidth
-                            aria-hidden="true"
-                          />
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="px-4 pb-4 pt-2 border-t border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] space-y-1.5">
+                        <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                          Production Cue &amp; Execution Notes
+                        </div>
+                        <p className="leading-relaxed">
+                          {item.notes || 'Standard transition and cue execution.'}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
       )}
     </section>
   );
