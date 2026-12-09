@@ -166,6 +166,7 @@ All scripts verified in `package.json`:
 - `npm run dev` — Starts `tsx server.ts` with Express API routes and Vite dev middleware.
 - `npm test` — Runs `tsx --test` across validator, orchestrator, and API/SSE test suites.
 - `npm run lint` — Runs `tsc --noEmit` across frontend and backend TypeScript sources.
+- `npm run build:frontend` — Compiles only the Vite frontend client into `dist/` (used by static frontend hosts such as Vercel).
 - `npm run build` — Compiles the Vite client into `dist/` and bundles `server.ts` into `dist/server.mjs` via `esbuild`.
 - `npm start` — Starts the compiled production server (`node dist/server.mjs`) serving `/api/*` and `dist/index.html`.
 - `npm run preview` — Runs `vite preview` for frontend bundle preview.
