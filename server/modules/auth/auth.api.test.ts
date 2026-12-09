@@ -336,7 +336,11 @@ test('Protected routes reject unauthenticated/invalid tokens and enforce plan ow
     const planA = makeSamplePlan('plan-owned-by-a');
     const saveRes = await fetch(`${srv.baseUrl}/api/plans`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookieHeaderFromJar(jarA) },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: srv.baseUrl,
+        Cookie: cookieHeaderFromJar(jarA),
+      },
       body: JSON.stringify(planA),
     });
     assert.equal(saveRes.status, 201);
@@ -350,26 +354,34 @@ test('Protected routes reject unauthenticated/invalid tokens and enforce plan ow
 
     const patchB = await fetch(`${srv.baseUrl}/api/plans/${planA.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Cookie: cookieHeaderFromJar(jarB) },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: srv.baseUrl,
+        Cookie: cookieHeaderFromJar(jarB),
+      },
       body: JSON.stringify(planA),
     });
     assert.equal(patchB.status, 404);
 
     const delB = await fetch(`${srv.baseUrl}/api/plans/${planA.id}`, {
       method: 'DELETE',
-      headers: { Cookie: cookieHeaderFromJar(jarB) },
+      headers: { Origin: srv.baseUrl, Cookie: cookieHeaderFromJar(jarB) },
     });
     assert.equal(delB.status, 404);
 
     // IDOR prevention: User B cannot hijack User A's plan via POST /api/plans with User A's plan.id
     const hijackRes = await fetch(`${srv.baseUrl}/api/plans`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookieHeaderFromJar(jarB) },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: srv.baseUrl,
+        Cookie: cookieHeaderFromJar(jarB),
+      },
       body: JSON.stringify(planA),
     });
     assert.equal(hijackRes.status, 403);
 
-    // Verify User A still owns the plan
+    // Verify User A still owns the plan and can update and delete it
     const listA = await fetch(`${srv.baseUrl}/api/plans`, {
       headers: { Cookie: cookieHeaderFromJar(jarA) },
     });
@@ -379,14 +391,49 @@ test('Protected routes reject unauthenticated/invalid tokens and enforce plan ow
     // Mismatched PATCH ID and invalid plan ID return 400
     const mismatchPatch = await fetch(`${srv.baseUrl}/api/plans/${planA.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json', Cookie: cookieHeaderFromJar(jarA) },
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: srv.baseUrl,
+        Cookie: cookieHeaderFromJar(jarA),
+      },
       body: JSON.stringify({ ...planA, id: 'different-id' }),
     });
     assert.equal(mismatchPatch.status, 400);
 
-    // Security headers are present and X-Powered-By is disabled
+    const invalidPayload = await fetch(`${srv.baseUrl}/api/plans`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: srv.baseUrl,
+        Cookie: cookieHeaderFromJar(jarA),
+      },
+      body: JSON.stringify({ ...planA, source: 'sample' }),
+    });
+    assert.equal(invalidPayload.status, 400);
+
+    const validPatch = await fetch(`${srv.baseUrl}/api/plans/${planA.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: srv.baseUrl,
+        Cookie: cookieHeaderFromJar(jarA),
+      },
+      body: JSON.stringify(planA),
+    });
+    assert.equal(validPatch.status, 200);
+
+    const validDelete = await fetch(`${srv.baseUrl}/api/plans/${planA.id}`, {
+      method: 'DELETE',
+      headers: { Origin: srv.baseUrl, Cookie: cookieHeaderFromJar(jarA) },
+    });
+    assert.equal(validDelete.status, 200);
+
+    // Security headers and CSP are present, and X-Powered-By is disabled
+    assert.ok(listA.headers.get('content-security-policy')?.includes("default-src 'self'"));
     assert.equal(listA.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(listA.headers.get('x-frame-options'), 'DENY');
+    assert.equal(listA.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+    assert.equal(listA.headers.get('cross-origin-opener-policy'), 'same-origin');
     assert.equal(listA.headers.get('x-powered-by'), null);
   } finally {
     await srv.close();
@@ -434,5 +481,130 @@ test('Auth rate limiting (429) and CSRF origin protection (403) are enforced', a
     assert.equal(limited.status, 429);
   } finally {
     await srv.close();
+  }
+});
+
+test('CSRF rejects originless cookie mutations, allows Sec-Fetch-Site same-origin and Bearer requests', async () => {
+  const srv = await startAuthServer();
+  try {
+    const reg = await fetch(`${srv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'CSRF Tester',
+        email: 'csrf@example.com',
+        password: 'Password123',
+        confirmPassword: 'Password123',
+      }),
+    });
+    const jar = extractCookies(reg.headers.getSetCookie());
+    const plan = makeSamplePlan('csrf-plan-1');
+
+    // Cookie-authenticated POST with NO Origin, NO Referer, NO Sec-Fetch-Site -> 403 CSRF_FORBIDDEN
+    const originlessRes = await fetch(`${srv.baseUrl}/api/plans`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeaderFromJar(jar) },
+      body: JSON.stringify(plan),
+    });
+    assert.equal(originlessRes.status, 403);
+
+    // Cookie-authenticated POST with Sec-Fetch-Site: same-site -> 403 CSRF_FORBIDDEN
+    const sameSiteRes = await fetch(`${srv.baseUrl}/api/plans`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeaderFromJar(jar),
+        'Sec-Fetch-Site': 'same-site',
+      },
+      body: JSON.stringify(plan),
+    });
+    assert.equal(sameSiteRes.status, 403);
+
+    // Cookie-authenticated POST with Sec-Fetch-Site: same-origin -> allowed (201)
+    const sameOriginRes = await fetch(`${srv.baseUrl}/api/plans`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeaderFromJar(jar),
+        'Sec-Fetch-Site': 'same-origin',
+      },
+      body: JSON.stringify(plan),
+    });
+    assert.equal(sameOriginRes.status, 201);
+
+    // Non-browser Bearer request without Origin/Referer passes CSRF (reaches auth middleware -> 401)
+    const bearerRes = await fetch(`${srv.baseUrl}/api/plans`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer test-non-browser-token',
+      },
+      body: JSON.stringify(plan),
+    });
+    assert.equal(bearerRes.status, 401);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('Auth middleware handles invalid tokens, provider errors, and DB repository failures cleanly', async () => {
+  const throwingSessionProvider: AuthSessionProvider = {
+    async getUser() {
+      throw new Error('Supabase network outage');
+    },
+  };
+  const failingRepo: PlansRepository = {
+    async listByUser() {
+      throw new Error('DB_INTERNAL_CONNECTION_DETAILS');
+    },
+    async upsertForUser() {
+      throw new Error('DB_INTERNAL_CONNECTION_DETAILS');
+    },
+    async updateForUser() {
+      throw new Error('DB_INTERNAL_CONNECTION_DETAILS');
+    },
+    async deleteForUser() {
+      throw new Error('DB_INTERNAL_CONNECTION_DETAILS');
+    },
+  };
+
+  const errSrv = await startAuthServer({
+    authSessionProvider: throwingSessionProvider,
+    plansRepo: failingRepo,
+  });
+  try {
+    const expiredRes = await fetch(`${errSrv.baseUrl}/api/auth/me`, {
+      headers: { Cookie: 'agent_trio_access_token=bad-token' },
+    });
+    assert.equal(expiredRes.status, 401);
+    const expiredJson = (await expiredRes.json()) as { code: string };
+    assert.equal(expiredJson.code, 'SESSION_EXPIRED');
+  } finally {
+    await errSrv.close();
+  }
+
+  // Test repository failure does not leak internal DB error string
+  const repoFailSrv = await startAuthServer({ plansRepo: failingRepo });
+  try {
+    const reg = await fetch(`${repoFailSrv.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'DB Tester',
+        email: 'db@example.com',
+        password: 'Password123',
+        confirmPassword: 'Password123',
+      }),
+    });
+    const jar = extractCookies(reg.headers.getSetCookie());
+    const listFail = await fetch(`${repoFailSrv.baseUrl}/api/plans`, {
+      headers: { Cookie: cookieHeaderFromJar(jar) },
+    });
+    assert.equal(listFail.status, 500);
+    const listJson = (await listFail.json()) as { error: string };
+    assert.equal(listJson.error, 'Failed to load saved plans.');
+    assert.equal(listJson.error.includes('DB_INTERNAL'), false);
+  } finally {
+    await repoFailSrv.close();
   }
 });

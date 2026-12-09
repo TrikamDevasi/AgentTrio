@@ -232,23 +232,39 @@ npm test
 npm run build
 ```
 
-Verified test suites (`31/31` passing):
+Verified test suites (`40/40` passing):
 - `server/validators/validators.test.ts`: Budget, schedule, checklist, calendar date, input bounds, Mastermind/Workhorse normalization, and prompt-safety sanitization.
 - `server/orchestration/event-orchestrator.test.ts`: Multi-agent handoffs, Round 1/Round 2 audits, `MAX_REVISION_ROUNDS = 1`, `Unresolved Issues` enforcement, and `AbortSignal` cancellation.
 - `server/modules/events/events.api.test.ts`: `/api/health`, `400` validation & malformed JSON handling, rate limiting + `X-Forwarded-For` spoof resistance, CORS, SSE streaming, `LLM_TIMEOUT`, 500 error sanitization, and disconnect abort.
-- `server/modules/auth/auth.api.test.ts`: Sign-up/sign-in validation, duplicate `409`, generic `401`, HttpOnly cookies, token refresh, CSRF `403`, rate limiting, plan ownership isolation, IDOR hijack prevention (`403`), and security headers.
+- `server/modules/auth/auth.api.test.ts`: Sign-up/sign-in validation, duplicate `409`, generic `401`, HttpOnly cookies, token refresh, strict CSRF origin/Fetch-Metadata enforcement (`403`), rate limiting, plan ownership isolation, IDOR hijack prevention (`403`), DB error masking (`500`), and CSP/security headers.
+- `server/utils/gemini.test.ts`: Structured JSON parsing, empty response rejection, bounded retry on malformed JSON/503 errors, no retry on 400 errors, `LlmTimeoutError`, and `RequestCancelledError`.
 - `src/lib/dataIntegrity.test.ts`: Local storage integrity, sample-data isolation, `revalidateEditedPlan`, deterministic budget metrics, SSE stream error handling, and CSV formula injection escaping.
+- `src/components/uiComponents.test.tsx`: Server-rendered verification for `AuthPage`, `EventForm`, `SavedPlansView`, `AgentActivity`, and `RiskReport`.
 
 ---
 
 ## 16. Deployment Information
 
-- **Frontend / Live Site:** https://agenttrio.vercel.app/ (built via `npm run build:frontend` with `VITE_API_BASE_URL` when decoupled from backend).
-- **Backend / Full-Stack Service (`render.yaml`):** Configured for Node.js Render Web Service:
-  - **Build Command:** `npm install && npm run build`
-  - **Start Command:** `NODE_ENV=production npm start`
-  - **Health Check:** `/api/health`
-  - **Production Secrets:** `GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `CORS_ORIGIN` (set to `https://agenttrio.vercel.app` when frontend is hosted on Vercel).
+- **Frontend Hosting (Vercel — `vercel.json`):**
+  - Live URL: https://agenttrio.vercel.app/
+  - Build Command: `npm run build:frontend` (output directory: `dist`)
+  - Security Headers: `vercel.json` configures `Content-Security-Policy` (allowing `'self'` and `https://*.onrender.com` API/SSE connections), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and `Strict-Transport-Security`.
+  - Required Vercel Production Environment Variable:
+    - `VITE_API_BASE_URL` = your live Render Web Service URL (e.g. `https://<your-render-service>.onrender.com`, without trailing slash).
+- **Backend Hosting (Render Web Service — `render.yaml`):**
+  - Build Command: `npm install && npm run build`
+  - Start Command: `NODE_ENV=production npm start`
+  - Health Check Path: `/api/health`
+  - Required Render Environment Secrets:
+    - `NODE_ENV=production`
+    - `GEMINI_API_KEY`
+    - `GEMINI_MODEL=gemini-4-hydrogen`
+    - `SUPABASE_URL`
+    - `SUPABASE_ANON_KEY`
+    - `SUPABASE_SERVICE_ROLE_KEY`
+    - `CORS_ORIGIN=https://agenttrio.vercel.app`
+- **Cross-Origin Cookie & SSE Behaviour:** When `NODE_ENV=production` and `CORS_ORIGIN` is configured, Express issues `HttpOnly; Secure; SameSite=None` auth cookies, sets `Vary: Origin` + `Access-Control-Allow-Credentials: true`, disables proxy buffering (`X-Accel-Buffering: no`) for SSE streams, and normalizes trailing slashes on `CORS_ORIGIN`.
+- **Supabase Database Setup:** Run `database/schema.sql` in the Supabase SQL Editor before enabling user persistence.
 
 ---
 

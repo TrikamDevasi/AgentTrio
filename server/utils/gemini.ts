@@ -87,6 +87,12 @@ export function getGeminiClient(): GoogleGenAI {
   return clientInstance;
 }
 
+export interface GeminiModelsClient {
+  models: {
+    generateContent: GoogleGenAI['models']['generateContent'];
+  };
+}
+
 export async function generateStructuredJson<T>(params: {
   systemInstruction: string;
   contents: string;
@@ -95,10 +101,11 @@ export async function generateStructuredJson<T>(params: {
   maxRetries?: number;
   timeoutMs?: number;
   signal?: AbortSignal;
+  client?: GeminiModelsClient;
 }): Promise<T> {
   throwIfAborted(params.signal);
 
-  const ai = getGeminiClient();
+  const ai = params.client ?? getGeminiClient();
   const model = getGeminiModel();
   const maxRetries = params.maxRetries ?? 2;
   const timeoutMs = params.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;

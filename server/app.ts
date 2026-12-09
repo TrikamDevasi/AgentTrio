@@ -1,5 +1,5 @@
 import express, { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import { env, getGeminiModel, getSupabaseConfig } from './config/env';
+import { env, getCorsOrigins, getGeminiModel, getSupabaseConfig } from './config/env';
 import { createAuthMiddleware, type AuthSessionProvider } from './middleware/auth.middleware';
 import { createCorsMiddleware, type CorsOptions } from './middleware/cors.middleware';
 import { createCsrfMiddleware } from './middleware/csrf.middleware';
@@ -24,16 +24,40 @@ export interface CreateApiAppOptions {
   plansRepo?: PlansRepository;
 }
 
-function securityHeadersMiddleware(_req: Request, res: Response, next: NextFunction) {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-  if (env.NODE_ENV === 'production') {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+function buildCspHeader(allowedOrigins: string[]): string {
+  const isProd = env.NODE_ENV === 'production';
+  const connectSources = ["'self'", ...allowedOrigins];
+  if (!isProd) {
+    connectSources.push('ws:', 'wss:');
   }
-  next();
+  return [
+    "default-src 'self'",
+    isProd ? "script-src 'self'" : "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob:",
+    `connect-src ${connectSources.join(' ')}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+function createSecurityHeadersMiddleware(customAllowedOrigins?: string[]) {
+  return (_req: Request, res: Response, next: NextFunction) => {
+    const allowedOrigins = customAllowedOrigins ?? getCorsOrigins();
+    res.setHeader('Content-Security-Policy', buildCspHeader(allowedOrigins));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    if (env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  };
 }
 
 export function createApiApp(options: CreateApiAppOptions = {}) {
@@ -43,7 +67,7 @@ export function createApiApp(options: CreateApiAppOptions = {}) {
     app.set('trust proxy', 1);
   }
 
-  app.use(securityHeadersMiddleware);
+  app.use(createSecurityHeadersMiddleware(options.cors?.allowedOrigins));
   app.use(createCorsMiddleware(options.cors));
   app.use(createCsrfMiddleware(options.cors?.allowedOrigins));
   app.use(express.json({ limit: '1mb' }));

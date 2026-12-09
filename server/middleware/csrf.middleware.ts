@@ -58,13 +58,26 @@ export function createCsrfMiddleware(customAllowedOrigins?: string[]) {
       }
     }
 
-    // If cookies are attached without any Origin/Referer in a non-CORS state-changing call, reject
+    // If cookies are attached without any Origin/Referer, require explicit same-origin Fetch Metadata
     const cookies = parseCookies(req.headers.cookie);
     const hasAuthCookie = Boolean(cookies[ACCESS_TOKEN_COOKIE] || cookies[REFRESH_TOKEN_COOKIE]);
-    if (hasAuthCookie && req.headers['sec-fetch-site'] === 'cross-site') {
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+    const isBearerAuth = /^Bearer\s+\S+/i.test(authHeader);
+    const secFetchSite = typeof req.headers['sec-fetch-site'] === 'string' ? req.headers['sec-fetch-site'] : '';
+
+    if (secFetchSite && secFetchSite !== 'same-origin') {
       res.status(403).json({
         success: false,
-        error: 'Cross-site request blocked by CSRF protection.',
+        error: 'Cross-site state-changing request blocked by CSRF policy.',
+        code: 'CSRF_FORBIDDEN',
+      });
+      return;
+    }
+
+    if (hasAuthCookie && !isBearerAuth && secFetchSite !== 'same-origin') {
+      res.status(403).json({
+        success: false,
+        error: 'Insufficient browser-origin evidence for cookie-authenticated request.',
         code: 'CSRF_FORBIDDEN',
       });
       return;
