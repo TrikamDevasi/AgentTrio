@@ -1,4 +1,7 @@
+import { parseTimeMinutes as parseTimeToMinutes } from '../../src/lib/format';
 import type { EventType, ScheduleItem } from '../../src/types/event';
+
+export { parseTimeToMinutes };
 
 export interface ScheduleOverlap {
   firstTitle: string;
@@ -16,12 +19,6 @@ export interface ScheduleValidationResult {
 export interface ScheduleValidationContext {
   guests?: number;
   eventType?: EventType;
-}
-
-export function parseTimeToMinutes(timeStr: string): number | null {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec((timeStr || '').trim());
-  if (!match) return null;
-  return Number(match[1]) * 60 + Number(match[2]);
 }
 
 export function validateSchedule(

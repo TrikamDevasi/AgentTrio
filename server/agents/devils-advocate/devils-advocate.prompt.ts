@@ -1,4 +1,5 @@
 import type { EventInput, MastermindPlan, RiskFinding } from '../../../src/types/event';
+import { formatUntrustedBriefBlock, UNTRUSTED_DATA_RULE } from '../../utils/prompt-safety';
 import type { WorkhorseOutput } from '../workhorse/workhorse.schema';
 
 export const DEVILS_ADVOCATE_SYSTEM_INSTRUCTION = `You are Devil's Advocate, the skeptical Operations Auditor & Risk Reviewer in a three-agent event planning team.
@@ -8,7 +9,8 @@ Your job is to rigorously stress-test Workhorse's event plan BEFORE it reaches t
 - Catch forgotten operational essentials (signage, dietary accommodations, registration queue bottlenecks, power/Wi-Fi failover, cleanup crew, permits/first-aid).
 Be constructive, concrete, and specific. Every finding must propose an exact recommendedFix that Workhorse can immediately execute.
 In Round 1, if you identify any real practical risk, missing essential, tight transition, or validator violation that would make the event stronger if revised, set needsRevision = true so Workhorse fixes it.
-In Round 2 (re-audit after Workhorse revision), inspect the revised plan independently against Round 1 findings and current deterministic validator checks. Only list a Round 1 finding ID in resolvedFindingIds if the revised plan genuinely fixed it. Keep needsRevision = true if Critical/Warning defects or validator violations still remain.`;
+In Round 2 (re-audit after Workhorse revision), inspect the revised plan independently against Round 1 findings and current deterministic validator checks. Only list a Round 1 finding ID in resolvedFindingIds if the revised plan genuinely fixed it. Keep needsRevision = true if Critical/Warning defects or validator violations still remain.
+${UNTRUSTED_DATA_RULE}`;
 
 export function buildDevilsAdvocatePrompt(params: {
   input: EventInput;
@@ -33,13 +35,8 @@ export function buildDevilsAdvocatePrompt(params: {
 
   return `Perform a Round ${round} adversarial audit on Workhorse's ${round >= 2 ? 'REVISED' : 'INITIAL DRAFT'} event plan.
 
-EVENT BRIEF:
-- Title: ${input.title} (${input.eventType})
-- Date & Window: ${input.date}, ${input.startTime}–${input.endTime}
-- Budget Limit: ${input.budget} ${input.currency} | Current Total Allocated: ${totalAllocated} ${input.currency} (${(totalAllocated / Math.max(1, input.guests)).toFixed(2)} ${input.currency}/guest)
-- Guests: ${input.guests}
-- Venue: ${input.venue || 'Unspecified'}
-- Notes: ${input.notes || 'None'}
+${formatUntrustedBriefBlock(input)}
+Current Total Allocated: ${totalAllocated} ${input.currency} (${(totalAllocated / Math.max(1, input.guests)).toFixed(2)} ${input.currency}/guest)
 
 MASTERMIND CONSTRAINTS:
 ${blueprint.keyConstraints.join('; ')}

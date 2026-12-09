@@ -362,6 +362,7 @@ export function BudgetBreakdown({
                       min={0}
                       step={25}
                       value={item.allocated}
+                      aria-label={`Allocated budget for ${item.category} in ${currency}`}
                       onChange={(e) => handleAmountChange(item.id, e.target.value)}
                       className="input-field w-28 text-right px-2.5 py-1.5 text-sm font-mono font-semibold tabular-nums rounded-lg"
                     />

@@ -1,6 +1,8 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { env, getGeminiModel } from '../config/env';
 
+const DEFAULT_LLM_TIMEOUT_MS = 45_000;
+
 let clientInstance: GoogleGenAI | null = null;
 let cachedApiKey: string | null = null;
 
@@ -11,6 +13,16 @@ export class RequestCancelledError extends Error {
   constructor(message = 'Event generation was cancelled because the client disconnected.') {
     super(message);
     this.name = 'AbortError';
+  }
+}
+
+export class LlmTimeoutError extends Error {
+  readonly code = 'LLM_TIMEOUT';
+  readonly statusCode = 504;
+
+  constructor(message = 'AI model request timed out. Please try again.') {
+    super(message);
+    this.name = 'LlmTimeoutError';
   }
 }
 
@@ -81,6 +93,7 @@ export async function generateStructuredJson<T>(params: {
   responseSchema: Record<string, unknown>;
   thinkingLevel?: ThinkingLevel;
   maxRetries?: number;
+  timeoutMs?: number;
   signal?: AbortSignal;
 }): Promise<T> {
   throwIfAborted(params.signal);
@@ -88,10 +101,15 @@ export async function generateStructuredJson<T>(params: {
   const ai = getGeminiClient();
   const model = getGeminiModel();
   const maxRetries = params.maxRetries ?? 2;
+  const timeoutMs = params.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     throwIfAborted(params.signal);
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const combinedSignal = params.signal
+      ? AbortSignal.any([params.signal, timeoutSignal])
+      : timeoutSignal;
 
     try {
       const response = await ai.models.generateContent({
@@ -101,7 +119,7 @@ export async function generateStructuredJson<T>(params: {
           systemInstruction: params.systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: params.responseSchema,
-          abortSignal: params.signal,
+          abortSignal: combinedSignal,
           thinkingConfig: {
             thinkingLevel: params.thinkingLevel ?? ThinkingLevel.LOW,
           },
@@ -117,7 +135,17 @@ export async function generateStructuredJson<T>(params: {
 
       return JSON.parse(rawText) as T;
     } catch (err) {
-      if (params.signal?.aborted || isAbortError(err)) {
+      if (params.signal?.aborted) {
+        throw new RequestCancelledError();
+      }
+      if (timeoutSignal.aborted) {
+        lastError = new LlmTimeoutError();
+        if (attempt === maxRetries) break;
+        const backoffMs = 600 * Math.pow(2, attempt);
+        await waitWithAbort(backoffMs, params.signal);
+        continue;
+      }
+      if (isAbortError(err)) {
         throw new RequestCancelledError();
       }
 

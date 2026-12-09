@@ -41,14 +41,7 @@ export function EventChecklist({ items, onChange, planId = 'default' }: EventChe
   const [showAdd, setShowAdd] = useState(false);
 
   const storageKey = `agent_trio_inprogress_${planId}`;
-  const [inProgressIds, setInProgressIds] = useState<string[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(storageKey);
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [inProgressIds, setInProgressIds] = useState<string[]>([]);
 
   useEffect(() => {
     try {
@@ -59,13 +52,13 @@ export function EventChecklist({ items, onChange, planId = 'default' }: EventChe
     }
   }, [storageKey]);
 
-  useEffect(() => {
+  const persistInProgress = (nextIds: string[]) => {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(inProgressIds));
+      window.localStorage.setItem(storageKey, JSON.stringify(nextIds));
     } catch {
       // Ignore storage quota errors
     }
-  }, [storageKey, inProgressIds]);
+  };
 
   const [newTask, setNewTask] = useState('');
   const [newCategory, setNewCategory] = useState<ChecklistItem['category']>('Operations');
@@ -73,7 +66,7 @@ export function EventChecklist({ items, onChange, planId = 'default' }: EventChe
   const [newDue, setNewDue] = useState('T-3 days');
   const [newOwner, setNewOwner] = useState('');
 
-  const completedCount = items.filter((i) => i.completed).length;
+  const completedCount = useMemo(() => items.filter((i) => i.completed).length, [items]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -114,13 +107,25 @@ export function EventChecklist({ items, onChange, planId = 'default' }: EventChe
 
   const moveItemTo = (id: string, target: ColumnKey) => {
     if (target === 'completed') {
-      setInProgressIds((prev) => prev.filter((x) => x !== id));
+      setInProgressIds((prev) => {
+        const next = prev.filter((x) => x !== id);
+        persistInProgress(next);
+        return next;
+      });
       onChange(items.map((item) => (item.id === id ? { ...item, completed: true } : item)));
     } else if (target === 'in_progress') {
-      setInProgressIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      setInProgressIds((prev) => {
+        const next = prev.includes(id) ? prev : [...prev, id];
+        persistInProgress(next);
+        return next;
+      });
       onChange(items.map((item) => (item.id === id ? { ...item, completed: false } : item)));
     } else {
-      setInProgressIds((prev) => prev.filter((x) => x !== id));
+      setInProgressIds((prev) => {
+        const next = prev.filter((x) => x !== id);
+        persistInProgress(next);
+        return next;
+      });
       onChange(items.map((item) => (item.id === id ? { ...item, completed: false } : item)));
     }
   };
@@ -132,7 +137,11 @@ export function EventChecklist({ items, onChange, planId = 'default' }: EventChe
   };
 
   const deleteItem = (id: string) => {
-    setInProgressIds((prev) => prev.filter((x) => x !== id));
+    setInProgressIds((prev) => {
+      const next = prev.filter((x) => x !== id);
+      persistInProgress(next);
+      return next;
+    });
     onChange(items.filter((item) => item.id !== id));
   };
 
@@ -404,7 +413,7 @@ export function EventChecklist({ items, onChange, planId = 'default' }: EventChe
 
         {/* Filters */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="scroll-region filter-group">
+          <div role="group" aria-label="Filter checklist by category" className="scroll-region filter-group">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
@@ -420,7 +429,7 @@ export function EventChecklist({ items, onChange, planId = 'default' }: EventChe
 
           <div className="flex flex-wrap items-center gap-2.5">
             {viewMode === 'list' && (
-              <div className="filter-group">
+              <div role="group" aria-label="Filter checklist by status" className="filter-group">
                 {(['all', 'open', 'done'] as const).map((st) => (
                   <button
                     key={st}

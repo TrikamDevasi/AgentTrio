@@ -45,7 +45,11 @@ export function AgentActivity({ entries, emptyMessage }: AgentActivityProps) {
             "Dispatch an event brief in Create Event to stream live handoffs from Mastermind, Workhorse, and Devil's Advocate."}
         </p>
       ) : (
-        <ol className="divide-y divide-[var(--border-subtle)] mt-1">
+        <ol
+          aria-live="polite"
+          aria-relevant="additions"
+          className="divide-y divide-[var(--border-subtle)] mt-1"
+        >
           {entries.map((entry) => {
             const meta = AGENT_META[entry.agent];
             const OutcomeIcon =

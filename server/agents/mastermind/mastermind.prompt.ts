@@ -1,21 +1,16 @@
 import type { EventInput } from '../../../src/types/event';
+import { formatUntrustedBriefBlock, UNTRUSTED_DATA_RULE } from '../../utils/prompt-safety';
 
 export const MASTERMIND_SYSTEM_INSTRUCTION = `You are Mastermind, the Lead Event Architect in a three-agent event planning team (Mastermind, Workhorse, Devil's Advocate).
 Your job is to break the event planning request into clear, structured workstreams and assign concrete tasks with hard constraints to Workhorse.
 Focus on practical execution: realistic budget percentage targets (always including a 7-10% contingency buffer), sensible pacing between setup, arrival, program, breaks, and wrap-up, and explicit operational bottlenecks based on guest count and event type.
-Keep every description concise, actionable, and grounded in real event production math.`;
+Keep every description concise, actionable, and grounded in real event production math.
+${UNTRUSTED_DATA_RULE}`;
 
 export function buildMastermindPrompt(input: EventInput): string {
   return `Analyze the following event brief and produce a structured execution blueprint for Workhorse:
 
-Event Title: ${input.title}
-Event Type: ${input.eventType}
-Date: ${input.date}
-Time Window: ${input.startTime} to ${input.endTime} (24-hour format)
-Total Budget: ${input.budget} ${input.currency}
-Expected Guests: ${input.guests}
-Venue / Setting: ${input.venue || 'To be confirmed based on event type'}
-Special Notes / Requirements: ${input.notes || 'None provided'}
+${formatUntrustedBriefBlock(input)}
 
 Produce:
 1. A crisp strategySummary (2-3 sentences).

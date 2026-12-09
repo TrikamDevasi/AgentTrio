@@ -21,13 +21,20 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (open) {
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
       setQuery('');
       setActiveIndex(0);
       requestAnimationFrame(() => inputRef.current?.focus());
+      return () => {
+        previousFocusRef.current?.focus();
+      };
     }
+    return undefined;
   }, [open]);
 
   const filtered = useMemo(() => {
@@ -49,6 +56,24 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
     if (e.key === 'Escape') {
       e.preventDefault();
       onClose();
+      return;
+    }
+    if (e.key === 'Tab' && dialogRef.current) {
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(
+          'input, button:not([disabled]), [href], select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
       return;
     }
     if (filtered.length === 0) return;
@@ -82,6 +107,7 @@ export function CommandPalette({ open, onClose, commands }: CommandPaletteProps)
           className="fixed inset-0 z-50 bg-[#191B1A]/35 backdrop-blur-[2px] flex items-start justify-center pt-[12vh] px-4"
         >
           <motion.div
+            ref={dialogRef}
             key="cmd-dialog"
             role="dialog"
             aria-modal="true"

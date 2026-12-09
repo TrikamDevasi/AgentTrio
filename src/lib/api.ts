@@ -331,7 +331,11 @@ export function triggerFileDownload(filename: string, content: string, mimeType:
 
 export function buildBudgetCsv(plan: EventPlanResult): string {
   const header = ['Category', 'Allocated (Estimate)', 'Currency', 'Priority', 'Vendor / Scope', 'Notes'];
-  const escapeCsv = (val: string | number) => `"${String(val).replaceAll('"', '""')}"`;
+  const escapeCsv = (val: string | number) => {
+    const str = String(val);
+    const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${safe.replaceAll('"', '""')}"`;
+  };
   const rows = plan.budget.map((b) =>
     [b.category, b.allocated, plan.input.currency, b.priority, b.vendorOrScope, b.notes]
       .map(escapeCsv)

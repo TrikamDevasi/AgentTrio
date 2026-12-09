@@ -6,6 +6,7 @@ import type { EventInput, MastermindPlan } from '../../../src/types/event';
 import { createApiApp } from '../../app';
 import type { WorkhorseOutput } from '../../agents/workhorse/workhorse.schema';
 import type { OrchestratorDeps } from '../../orchestration/event-orchestrator';
+import { LlmTimeoutError } from '../../utils/gemini';
 
 const VALID_BODY: EventInput = {
   title: 'Applied Design Workshop',
@@ -157,6 +158,27 @@ test('Rate limiter returns HTTP 429 and CORS enforces configured origins', async
     assert.equal(limited.status, 429);
     const body = (await limited.json()) as { code: string };
     assert.equal(body.code, 'RATE_LIMITED');
+
+    // Spoofing X-Forwarded-For must NOT bypass rate limiting
+    const spoofed = await fetch(`${srv.baseUrl}/api/events/generate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': '203.0.113.99',
+      },
+      body: JSON.stringify(VALID_BODY),
+    });
+    assert.equal(spoofed.status, 429);
+
+    // Malformed JSON body returns 400 INVALID_JSON, not 500
+    const badJsonRes = await fetch(`${srv.baseUrl}/api/events/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{not-valid-json',
+    });
+    assert.equal(badJsonRes.status, 400);
+    const badJsonBody = (await badJsonRes.json()) as { code: string };
+    assert.equal(badJsonBody.code, 'INVALID_JSON');
   } finally {
     await srv.close();
   }
@@ -249,6 +271,49 @@ test('SSE stream emits full revision event sequence and handles agent errors cle
     assert.ok(raw.includes('"code":"MISSING_API_KEY"'));
   } finally {
     await errSrv.close();
+  }
+
+  // LLM timeout SSE error & 500 internal error sanitization
+  const timeoutSrv = await startTestServer({
+    rateLimit: false,
+    deps: {
+      runMastermind: async () => {
+        throw new LlmTimeoutError();
+      },
+    },
+  });
+  try {
+    const sseRes = await fetch(`${timeoutSrv.baseUrl}/api/events/generate/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(VALID_BODY),
+    });
+    assert.equal(sseRes.status, 200);
+    const sseBody = await sseRes.text();
+    assert.ok(sseBody.includes('"code":"LLM_TIMEOUT"'));
+  } finally {
+    await timeoutSrv.close();
+  }
+
+  const leakSrv = await startTestServer({
+    rateLimit: false,
+    deps: {
+      runMastermind: async () => {
+        throw new Error('SECRET_DB_CONNECTION_STRING_LEAK');
+      },
+    },
+  });
+  try {
+    const res = await fetch(`${leakSrv.baseUrl}/api/events/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(VALID_BODY),
+    });
+    assert.equal(res.status, 500);
+    const json = (await res.json()) as { error: string };
+    assert.equal(json.error, 'Internal server error');
+  } finally {
+    await leakSrv.close();
   }
 });
 

@@ -164,9 +164,8 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
               type="button"
               role="tab"
               aria-selected={mode === 'login'}
-              aria-pressed={mode === 'login'}
               onClick={() => switchMode('login')}
-              className="filter-tab"
+              className={`filter-tab ${mode === 'login' ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]' : ''}`}
             >
               Sign In
             </button>
@@ -174,9 +173,8 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
               type="button"
               role="tab"
               aria-selected={mode === 'register'}
-              aria-pressed={mode === 'register'}
               onClick={() => switchMode('register')}
-              className="filter-tab"
+              className={`filter-tab ${mode === 'register' ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] font-semibold shadow-[var(--shadow-control)]' : ''}`}
             >
               Sign Up
             </button>
@@ -223,11 +221,14 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
                   disabled={submitting}
                   placeholder="Aarav Sharma"
                   aria-invalid={Boolean(fieldErrors.name)}
+                  aria-describedby={fieldErrors.name ? 'auth-name-error' : undefined}
                   className="input-field w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl"
                 />
               </div>
               {fieldErrors.name && (
-                <p className="text-xs font-medium text-[var(--status-error)]">{fieldErrors.name}</p>
+                <p id="auth-name-error" className="text-xs font-medium text-[var(--status-error)]">
+                  {fieldErrors.name}
+                </p>
               )}
             </div>
           )}
@@ -254,11 +255,14 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
                 disabled={submitting}
                 placeholder="you@example.com"
                 aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
                 className="input-field w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl"
               />
             </div>
             {fieldErrors.email && (
-              <p className="text-xs font-medium text-[var(--status-error)]">{fieldErrors.email}</p>
+              <p id="auth-email-error" className="text-xs font-medium text-[var(--status-error)]">
+                {fieldErrors.email}
+              </p>
             )}
           </div>
 
@@ -284,6 +288,7 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
                 disabled={submitting}
                 placeholder="••••••••"
                 aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
                 className="input-field w-full pl-10 pr-10 py-2.5 text-base sm:text-sm rounded-xl"
               />
               <button
@@ -296,7 +301,7 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
               </button>
             </div>
             {fieldErrors.password && (
-              <p className="text-xs font-medium text-[var(--status-error)]">
+              <p id="auth-password-error" className="text-xs font-medium text-[var(--status-error)]">
                 {fieldErrors.password}
               </p>
             )}
@@ -326,6 +331,9 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
                     disabled={submitting}
                     placeholder="••••••••"
                     aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                    aria-describedby={
+                      fieldErrors.confirmPassword ? 'auth-confirm-password-error' : undefined
+                    }
                     className="input-field w-full pl-10 pr-10 py-2.5 text-base sm:text-sm rounded-xl"
                   />
                   <button
@@ -338,7 +346,10 @@ export function AuthPage({ initialMode = 'login', redirectNotice, onSuccess }: A
                   </button>
                 </div>
                 {fieldErrors.confirmPassword && (
-                  <p className="text-xs font-medium text-[var(--status-error)]">
+                  <p
+                    id="auth-confirm-password-error"
+                    className="text-xs font-medium text-[var(--status-error)]"
+                  >
                     {fieldErrors.confirmPassword}
                   </p>
                 )}

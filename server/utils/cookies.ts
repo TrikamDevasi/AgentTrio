@@ -1,5 +1,5 @@
 import type { CookieOptions, Response } from 'express';
-import { env, getCookieDomain } from '../config/env';
+import { env, getCookieDomain, getCorsOrigins } from '../config/env';
 
 export const ACCESS_TOKEN_COOKIE = 'agent_trio_access_token';
 export const REFRESH_TOKEN_COOKIE = 'agent_trio_refresh_token';
@@ -29,10 +29,11 @@ export function parseCookies(cookieHeader: string | undefined): Record<string, s
 function buildBaseCookieOptions(maxAge?: number): CookieOptions {
   const isProd = env.NODE_ENV === 'production';
   const domain = getCookieDomain();
+  const isCrossOriginProd = isProd && getCorsOrigins().length > 0;
   return {
     httpOnly: true,
     secure: isProd,
-    sameSite: 'lax',
+    sameSite: isCrossOriginProd ? 'none' : 'lax',
     path: '/',
     ...(domain ? { domain } : {}),
     ...(maxAge !== undefined ? { maxAge } : {}),

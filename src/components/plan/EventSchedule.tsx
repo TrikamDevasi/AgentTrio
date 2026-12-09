@@ -297,7 +297,7 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
 
         {/* Phase Filters & Search */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="scroll-region filter-group">
+          <div role="group" aria-label="Filter schedule by phase" className="scroll-region filter-group">
             {PHASES.map((phase) => (
               <button
                 key={phase}
@@ -380,47 +380,42 @@ export function EventSchedule({ items, onChange }: EventScheduleProps) {
                         type="button"
                         aria-expanded={isExpanded}
                         onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                        className="flex-1 text-left min-w-0 cursor-pointer space-y-1.5"
+                        className="flex-1 text-left min-w-0 cursor-pointer flex items-start justify-between gap-3"
                       >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge tone={hasClash ? 'error' : meta.tone}>
-                            {item.phase} · {meta.label}
-                          </StatusBadge>
-                          {hasClash && (
-                            <span className="text-[11px] font-mono font-semibold text-[var(--status-error)]">
-                              OVERLAP
+                        <div className="min-w-0 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusBadge tone={hasClash ? 'error' : meta.tone}>
+                              {item.phase} · {meta.label}
+                            </StatusBadge>
+                            {hasClash && (
+                              <span className="text-[11px] font-mono font-semibold text-[var(--status-error)]">
+                                OVERLAP
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-sm sm:text-base font-semibold text-[var(--text-primary)] break-words">
+                            {item.title}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-muted)]">
+                            <span className="inline-flex items-center gap-1">
+                              <User className="w-3 h-3" aria-hidden="true" />
+                              {item.owner}
                             </span>
-                          )}
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3 h-3" aria-hidden="true" />
+                              {item.location}
+                            </span>
+                          </div>
                         </div>
-                        <div className="text-sm sm:text-base font-semibold text-[var(--text-primary)] break-words">
-                          {item.title}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-muted)]">
-                          <span className="inline-flex items-center gap-1">
-                            <User className="w-3 h-3" aria-hidden="true" />
-                            {item.owner}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3 h-3" aria-hidden="true" />
-                            {item.location}
-                          </span>
-                        </div>
+                        <ChevronDown
+                          className={`w-4 h-4 mt-1 shrink-0 text-[var(--text-muted)] transition-transform duration-150 ${
+                            isExpanded ? 'rotate-180' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
                       </button>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                          aria-label={isExpanded ? `Collapse ${item.title}` : `Expand ${item.title}`}
-                          className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
-                        >
-                          <ChevronDown
-                            className={`w-4 h-4 transition-transform duration-150 ${
-                              isExpanded ? 'rotate-180' : ''
-                            }`}
-                            aria-hidden="true"
-                          />
-                        </button>
+                      <div className="flex items-center shrink-0">
                         <Button
                           variant="danger"
                           size="sm"

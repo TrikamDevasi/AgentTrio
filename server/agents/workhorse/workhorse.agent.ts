@@ -9,7 +9,7 @@ import {
 } from './workhorse.prompt';
 import { type WorkhorseOutput, workhorseResponseSchema } from './workhorse.schema';
 
-function normalizeWorkhorseOutput(raw: WorkhorseOutput, totalBudget: number): WorkhorseOutput {
+export function normalizeWorkhorseOutput(raw: WorkhorseOutput, totalBudget: number): WorkhorseOutput {
   return {
     schedule: (raw.schedule || []).map((item, idx) => {
       const startMin = parseTimeToMinutes(item.startTime);

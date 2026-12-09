@@ -1,4 +1,8 @@
-import type { BudgetItem, CurrencyCode, ScheduleItem } from '../types/event';
+import type { AuditVerdict, BudgetItem, CurrencyCode, ScheduleItem } from '../types/event';
+
+export function isPlanUnverified(verdict: AuditVerdict): boolean {
+  return verdict === 'Unresolved Issues' || verdict === 'Needs Revision';
+}
 
 const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
   USD: '$',

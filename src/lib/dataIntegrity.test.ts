@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { EventPlanResult, StreamEvent } from '../types/event';
-import { loadSavedPlans, persistSavedPlans, streamGenerateEventPlan } from './api';
+import { buildBudgetCsv, loadSavedPlans, persistSavedPlans, streamGenerateEventPlan } from './api';
 import { calculateBudgetMetrics, detectScheduleClashes } from './format';
 import { isValidEventPlanResult, revalidateEditedPlan } from './planIntegrity';
 import { SAMPLE_PLANS } from './samplePlans';
@@ -261,4 +261,23 @@ test('streamGenerateEventPlan rejects malformed complete payload, truncated stre
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('buildBudgetCsv neutralizes CSV formula injection prefixes', () => {
+  const plan = makeUserPlan({
+    budget: [
+      {
+        id: 'b1',
+        category: '=cmd|"/C calc"!A0',
+        allocated: 1000,
+        vendorOrScope: '+SUM(A1:A2)',
+        priority: 'Essential',
+        notes: '@evil',
+      },
+    ],
+  });
+  const csv = buildBudgetCsv(plan);
+  assert.ok(csv.includes('"\'=cmd'));
+  assert.ok(csv.includes('"\'+SUM'));
+  assert.ok(csv.includes('"\'@evil'));
 });

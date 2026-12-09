@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { streamGenerateEventPlan } from '../lib/api';
 import type {
   AgentActivityEntry,
@@ -27,6 +27,12 @@ export function useGenerateEvent(onPlanCreated: (plan: EventPlanResult) => void)
   const [isRunning, setIsRunning] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const reset = useCallback(() => {
     abortRef.current?.abort();

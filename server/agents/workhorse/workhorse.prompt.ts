@@ -1,4 +1,5 @@
 import type { EventInput, MastermindPlan, RiskFinding } from '../../../src/types/event';
+import { formatUntrustedBriefBlock, UNTRUSTED_DATA_RULE } from '../../utils/prompt-safety';
 import type { WorkhorseOutput } from './workhorse.schema';
 
 export const WORKHORSE_SYSTEM_INSTRUCTION = `You are Workhorse, the Operations & Execution Planner in a three-agent event planning team.
@@ -7,20 +8,14 @@ Your job is to execute Mastermind's blueprint and produce a complete, practical,
 2. A realistic budget breakdown whose line items sum to <= total budget (strictly never exceeding total budget), including a 5%-10% Contingency Reserve category.
 3. A thorough, deduplicated operational checklist covering Venue, Catering, AV & Tech, Marketing & Guests, Operations, and Safety & Contingency across pre-event (T-14 days, T-7 days, T-1 day) and Day-of windows, with clear owners.
 
-When asked to revise based on Devil's Advocate feedback, address EVERY flagged critical and warning item thoroughly and list the exact fixes applied.`;
+When asked to revise based on Devil's Advocate feedback, address EVERY flagged critical and warning item thoroughly and list the exact fixes applied.
+${UNTRUSTED_DATA_RULE}`;
 
 export function buildWorkhorseDraftPrompt(input: EventInput, blueprint: MastermindPlan): string {
   return `Build the complete initial event plan based on the event brief and Mastermind's blueprint.
 
-EVENT BRIEF:
-- Title: ${input.title}
-- Type: ${input.eventType}
-- Date: ${input.date}
-- Event Window: ${input.startTime} to ${input.endTime} (24-hour HH:MM)
-- Total Budget: ${input.budget} ${input.currency} (STRICT HARD CAP: sum of allocated amounts must be <= ${input.budget})
-- Guests: ${input.guests}
-- Venue: ${input.venue || 'Standard venue for ' + input.eventType}
-- Notes: ${input.notes || 'None'}
+${formatUntrustedBriefBlock(input)}
+STRICT HARD CAP: sum of allocated amounts must be <= ${input.budget} ${input.currency}.
 
 MASTERMIND BLUEPRINT:
 - Strategy: ${blueprint.strategySummary}
@@ -47,11 +42,8 @@ export function buildWorkhorseRevisionPrompt(params: {
   const { input, previousPlan, findings, validatorIssues, critiqueSummary } = params;
   return `Devil's Advocate audited your draft event plan and sent it back for revision. Fix EVERY issue below and return the complete updated schedule, budget, checklist, and a clear list of fixesApplied.
 
-EVENT CONSTRAINTS (HARD LIMITS):
-- Title: ${input.title} (${input.eventType})
-- Date & Window: ${input.date}, ${input.startTime}–${input.endTime}
-- STRICT BUDGET CAP: ${input.budget} ${input.currency} (Sum of budget items MUST be <= ${input.budget} and >= ${Math.round(input.budget * 0.9)})
-- Guests: ${input.guests}
+${formatUntrustedBriefBlock(input)}
+STRICT BUDGET CAP: ${input.budget} ${input.currency} (Sum of budget items MUST be <= ${input.budget} and >= ${Math.round(input.budget * 0.9)})
 
 DEVIL'S ADVOCATE SUMMARY:
 ${critiqueSummary}

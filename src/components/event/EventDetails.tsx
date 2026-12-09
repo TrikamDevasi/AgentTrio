@@ -6,12 +6,14 @@ import {
   Plus,
   ShieldAlert,
 } from 'lucide-react';
+import { useMemo } from 'react';
 import { buildBudgetCsv, buildPlanMarkdown, triggerFileDownload } from '../../lib/api';
 import {
   calculateBudgetMetrics,
   detectScheduleClashes,
   formatDateLong,
   formatMoney,
+  isPlanUnverified,
 } from '../../lib/format';
 import type { EventPlanResult } from '../../types/event';
 import { Button, StatusBadge } from '../ui/primitives';
@@ -24,16 +26,22 @@ interface EventDetailsProps {
 
 export function EventDetails({ plan, onCreateNew, onExport }: EventDetailsProps) {
   const { input, schedule, budget, checklist, riskReport } = plan;
-  const budgetMetrics = calculateBudgetMetrics(budget, input.budget, input.guests);
-  const clashes = detectScheduleClashes(schedule);
-  const completedCount = checklist.filter((c) => c.completed).length;
+  const budgetMetrics = useMemo(
+    () => calculateBudgetMetrics(budget, input.budget, input.guests),
+    [budget, input.budget, input.guests]
+  );
+  const clashes = useMemo(() => detectScheduleClashes(schedule), [schedule]);
+  const completedCount = useMemo(
+    () => checklist.filter((c) => c.completed).length,
+    [checklist]
+  );
   const completionPct =
     checklist.length > 0 ? Math.round((completedCount / checklist.length) * 100) : 0;
 
   const isUnresolved = riskReport.verdict === 'Unresolved Issues';
   const needsRevision = riskReport.verdict === 'Needs Revision';
   const isEdited = Boolean(plan.editedSinceAudit);
-  const isApproved = !isUnresolved && !needsRevision && !isEdited;
+  const isApproved = !isPlanUnverified(riskReport.verdict) && !isEdited;
 
   const slug = input.title
     .toLowerCase()

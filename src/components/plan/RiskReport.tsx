@@ -303,7 +303,7 @@ export function RiskReport({ plan }: RiskReportProps) {
             </p>
           </div>
 
-          <div className="filter-group">
+          <div role="group" aria-label="Filter audit findings by status" className="filter-group">
             {(['all', 'unresolved', 'resolved', 'advisory'] as const).map((f) => (
               <button
                 key={f}

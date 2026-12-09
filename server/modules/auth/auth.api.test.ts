@@ -5,7 +5,7 @@ import test from 'node:test';
 import type { EventPlanResult } from '../../../src/types/event';
 import { createApiApp } from '../../app';
 import type { AuthenticatedUser, AuthSessionProvider } from '../../middleware/auth.middleware';
-import type { PlansRepository } from '../plans/plans.controller';
+import { PlanOwnershipError, type PlansRepository } from '../plans/plans.controller';
 import type { AuthServiceDeps } from './auth.controller';
 
 function makeMockAuthStore() {
@@ -69,6 +69,10 @@ function makeMockPlansRepo(): PlansRepository {
         .map((row) => row.plan);
     },
     async upsertForUser(userId, plan) {
+      const existing = store.get(plan.id);
+      if (existing && existing.userId !== userId) {
+        throw new PlanOwnershipError();
+      }
       store.set(plan.id, { userId, plan });
       return plan;
     },
@@ -356,6 +360,34 @@ test('Protected routes reject unauthenticated/invalid tokens and enforce plan ow
       headers: { Cookie: cookieHeaderFromJar(jarB) },
     });
     assert.equal(delB.status, 404);
+
+    // IDOR prevention: User B cannot hijack User A's plan via POST /api/plans with User A's plan.id
+    const hijackRes = await fetch(`${srv.baseUrl}/api/plans`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeaderFromJar(jarB) },
+      body: JSON.stringify(planA),
+    });
+    assert.equal(hijackRes.status, 403);
+
+    // Verify User A still owns the plan
+    const listA = await fetch(`${srv.baseUrl}/api/plans`, {
+      headers: { Cookie: cookieHeaderFromJar(jarA) },
+    });
+    assert.equal(listA.status, 200);
+    assert.equal(((await listA.json()) as { data: EventPlanResult[] }).data.length, 1);
+
+    // Mismatched PATCH ID and invalid plan ID return 400
+    const mismatchPatch = await fetch(`${srv.baseUrl}/api/plans/${planA.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeaderFromJar(jarA) },
+      body: JSON.stringify({ ...planA, id: 'different-id' }),
+    });
+    assert.equal(mismatchPatch.status, 400);
+
+    // Security headers are present and X-Powered-By is disabled
+    assert.equal(listA.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(listA.headers.get('x-frame-options'), 'DENY');
+    assert.equal(listA.headers.get('x-powered-by'), null);
   } finally {
     await srv.close();
   }

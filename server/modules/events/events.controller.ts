@@ -7,7 +7,7 @@ import { validateEventInput } from './events.validation';
 
 function formatAgentError(err: unknown): { message: string; code?: string; statusCode: number } {
   const errorObj = err as Error & { code?: string; statusCode?: number; status?: number };
-  const raw = errorObj?.message || '';
+  const raw = (errorObj?.message || '').replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED]');
   if (raw.includes('429') || raw.includes('RESOURCE_EXHAUSTED') || raw.includes('quota')) {
     return {
       code: 'RESOURCE_EXHAUSTED',
@@ -30,10 +30,21 @@ function formatAgentError(err: unknown): { message: string; code?: string; statu
       message: raw,
     };
   }
+  if (errorObj?.code === 'LLM_TIMEOUT') {
+    return {
+      code: 'LLM_TIMEOUT',
+      statusCode: 504,
+      message: 'AI model request timed out. Please try again.',
+    };
+  }
+  const statusCode = errorObj?.statusCode && errorObj.statusCode >= 400 ? errorObj.statusCode : 500;
   return {
-    code: errorObj?.code,
-    statusCode: errorObj?.statusCode ?? 500,
-    message: raw || 'An unexpected error occurred while the agents were building your plan.',
+    code: errorObj?.code ?? 'AGENT_ERROR',
+    statusCode,
+    message:
+      statusCode >= 500
+        ? 'An unexpected error occurred while the agents were building your plan. Please try again.'
+        : raw || 'Unable to generate event plan.',
   };
 }
 
