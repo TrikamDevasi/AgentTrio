@@ -118,7 +118,12 @@ export function BudgetBreakdown({
                 )}
                 <span>{statusInfo.label}</span>
               </StatusBadge>
+              <StatusBadge tone="neutral">AI-GENERATED ESTIMATES</StatusBadge>
             </div>
+            <p className="text-xs text-[var(--text-muted)] pt-1">
+              Line-item amounts are AI-generated estimates, not verified vendor quotes. Edit amounts
+              below as you confirm actual bookings.
+            </p>
           </div>
 
           <Button

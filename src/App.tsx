@@ -43,6 +43,8 @@ import {
 } from './lib/api';
 import { calculateBudgetMetrics, formatDateLong, formatMoney } from './lib/format';
 import { UI_TRANSITION } from './lib/motion';
+import { revalidateEditedPlan } from './lib/planIntegrity';
+import { SAMPLE_PLANS } from './lib/samplePlans';
 import type {
   AgentStatus,
   BudgetItem,
@@ -97,6 +99,7 @@ export default function App() {
     const initial = loadSavedPlans();
     return initial[0]?.id ?? null;
   });
+  const [demoPlanId, setDemoPlanId] = useState<string | null>(null);
   const [studioTab, setStudioTab] = useState<StudioTab>('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [justCompletedPlanId, setJustCompletedPlanId] = useState<string | null>(null);
@@ -108,7 +111,13 @@ export default function App() {
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
-    persistSavedPlans(plans);
+    const res = persistSavedPlans(plans);
+    if (!res.ok && res.error) {
+      // Surface storage errors only if local plans exist
+      if (plans.length > 0) {
+        console.warn('Unable to persist saved plans:', res.error);
+      }
+    }
   }, [plans]);
 
   useEffect(() => {
@@ -150,14 +159,25 @@ export default function App() {
 
   const handlePlanCreated = useCallback(
     (newPlan: EventPlanResult) => {
-      setPlans((prev) => [newPlan, ...prev]);
+      setDemoPlanId(null);
+      setPlans((prev) => {
+        const next = [newPlan, ...prev];
+        const saveRes = persistSavedPlans(next);
+        if (!saveRes.ok) {
+          pushToast(
+            'Plan generated, but browser storage is full or unavailable—export Markdown/CSV to keep a copy.',
+            'warning'
+          );
+        }
+        return next;
+      });
       setActivePlanId(newPlan.id);
       setJustCompletedPlanId(newPlan.id);
       const isUnresolved = newPlan.riskReport.verdict === 'Unresolved Issues';
       pushToast(
         isUnresolved
-          ? 'Plan saved with unresolved audit warnings—review Red Team Report.'
-          : 'Event plan verified and saved to Command Centre.',
+          ? 'Plan saved in this browser with unresolved audit warnings—review Red Team Report.'
+          : 'Event plan verified and saved in this browser.',
         isUnresolved ? 'warning' : 'success'
       );
     },
@@ -184,35 +204,55 @@ export default function App() {
     return stageLabels[generator.stage] ?? '';
   }, [generator.stage, generator.error]);
 
-  const activePlan = useMemo(
-    () => plans.find((p) => p.id === activePlanId) ?? plans[0] ?? null,
-    [plans, activePlanId]
-  );
+  const activePlan = useMemo(() => {
+    if (demoPlanId) {
+      return SAMPLE_PLANS.find((p) => p.id === demoPlanId) ?? null;
+    }
+    return plans.find((p) => p.id === activePlanId) ?? plans[0] ?? null;
+  }, [plans, activePlanId, demoPlanId]);
 
   const updateActivePlan = useCallback(
     (updater: (plan: EventPlanResult) => EventPlanResult) => {
       if (!activePlan) return;
+      if (activePlan.source === 'sample') {
+        pushToast('Sample demo plans are read-only examples. Create an Event Brief to edit.', 'info');
+        return;
+      }
       setPlans((prev) => prev.map((p) => (p.id === activePlan.id ? updater(p) : p)));
     },
-    [activePlan]
+    [activePlan, pushToast]
   );
 
   const handleScheduleChange = (nextSchedule: ScheduleItem[]) => {
-    updateActivePlan((p) => ({ ...p, schedule: nextSchedule }));
+    updateActivePlan((p) => revalidateEditedPlan({ ...p, schedule: nextSchedule }));
   };
 
   const handleBudgetChange = (nextBudget: BudgetItem[]) => {
-    updateActivePlan((p) => ({ ...p, budget: nextBudget }));
+    updateActivePlan((p) => revalidateEditedPlan({ ...p, budget: nextBudget }));
   };
 
   const handleChecklistChange = (nextChecklist: ChecklistItem[]) => {
-    updateActivePlan((p) => ({ ...p, checklist: nextChecklist }));
+    updateActivePlan((p) => {
+      const structureChanged = nextChecklist.length !== p.checklist.length;
+      const updated = { ...p, checklist: nextChecklist };
+      return structureChanged ? revalidateEditedPlan(updated) : updated;
+    });
   };
 
   const handleOpenPlan = useCallback(
     (planId: string, initialTab: StudioTab = 'overview') => {
+      setDemoPlanId(null);
       setActivePlanId(planId);
       setStudioTab(initialTab);
+      navigate('studio');
+    },
+    [navigate]
+  );
+
+  const handleOpenDemo = useCallback(
+    (planId: string) => {
+      setDemoPlanId(planId);
+      setStudioTab('overview');
       navigate('studio');
     },
     [navigate]
@@ -493,13 +533,15 @@ export default function App() {
           {/* Route: Overview */}
           {route === 'overview' && (
             <OverviewView
-              samplePlans={plans}
+              userPlans={plans}
+              demoPlans={SAMPLE_PLANS}
               onStartPlanning={() => {
                 setJustCompletedPlanId(null);
                 navigate('create');
               }}
               onExploreWorkflow={() => navigate('workflow')}
               onInspectPlan={(planId) => handleOpenPlan(planId, 'overview')}
+              onInspectDemo={handleOpenDemo}
             />
           )}
 

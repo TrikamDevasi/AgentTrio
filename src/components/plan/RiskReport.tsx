@@ -43,7 +43,8 @@ export function RiskReport({ plan }: RiskReportProps) {
 
   const isUnresolved = riskReport.verdict === 'Unresolved Issues';
   const needsRevision = riskReport.verdict === 'Needs Revision';
-  const isApproved = !isUnresolved && !needsRevision;
+  const isEdited = Boolean(plan.editedSinceAudit);
+  const isApproved = !isUnresolved && !needsRevision && !isEdited;
 
   const resolvedCount = riskReport.findings.filter(
     (f) => f.status === 'RESOLVED' || f.status === 'Fixed in Revision'
@@ -78,8 +79,22 @@ export function RiskReport({ plan }: RiskReportProps) {
             </h2>
           </div>
 
-          <AuditStamp approved={isApproved} label={riskReport.verdict} />
+          <AuditStamp
+            approved={isApproved}
+            label={isEdited ? 'Modified — Re-Audit Required' : riskReport.verdict}
+          />
         </div>
+
+        {isEdited && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-3 text-xs font-medium text-[#9B6B1E] leading-relaxed"
+          >
+            This plan was manually edited after Devil&apos;s Advocate completed its audit. The
+            previous approval is invalidated and deterministic checks below reflect your latest
+            edits. Re-run the brief if you want a fresh AI audit.
+          </div>
+        )}
 
         {(isUnresolved || needsRevision) && (
           <div
@@ -305,7 +320,9 @@ export function RiskReport({ plan }: RiskReportProps) {
 
         {filteredFindings.length === 0 ? (
           <div className="py-10 px-4 text-center text-xs text-[var(--text-muted)]">
-            No findings in this filter category.
+            {riskReport.findings.length === 0
+              ? 'No audit findings returned.'
+              : 'No findings match this filter category.'}
           </div>
         ) : (
           <ul className="divide-y divide-[var(--border-subtle)]">

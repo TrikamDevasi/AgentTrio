@@ -1,36 +1,85 @@
 import type { EventInput, EventPlanResult, StreamEvent } from '../types/event';
 import { formatDateLong, formatMoney } from './format';
-import { SAMPLE_PLANS } from './samplePlans';
+import { isValidEventPlanResult } from './planIntegrity';
 
 const STORAGE_KEY = 'agent_trio_saved_plans_v1';
-const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+const API_BASE = ((import.meta as unknown as { env?: Record<string, string> }).env?.VITE_API_BASE_URL ?? '').replace(
+  /\/+$/,
+  ''
+);
 
 export function apiUrl(path: string): string {
   const normalized = path.startsWith('/') ? path : `/${path}`;
   return API_BASE ? `${API_BASE}${normalized}` : normalized;
 }
 
-export function loadSavedPlans(): EventPlanResult[] {
+export function loadSavedPlans(
+  storage: Pick<Storage, 'getItem'> | undefined = typeof window !== 'undefined'
+    ? window.localStorage
+    : undefined
+): EventPlanResult[] {
+  if (!storage) return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      return SAMPLE_PLANS;
-    }
-    const parsed = JSON.parse(raw) as EventPlanResult[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      return SAMPLE_PLANS;
-    }
-    return parsed;
+    const raw = storage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is EventPlanResult =>
+        isValidEventPlanResult(item) && item.source === 'ai-live'
+    );
   } catch {
-    return SAMPLE_PLANS;
+    return [];
   }
 }
 
-export function persistSavedPlans(plans: EventPlanResult[]): void {
+export function persistSavedPlans(
+  plans: EventPlanResult[],
+  storage: Pick<Storage, 'setItem'> | undefined = typeof window !== 'undefined'
+    ? window.localStorage
+    : undefined
+): { ok: boolean; error?: string } {
+  if (!storage) {
+    return { ok: false, error: 'Browser storage is unavailable.' };
+  }
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(plans));
+    const userPlans = plans.filter(
+      (item) => isValidEventPlanResult(item) && item.source === 'ai-live'
+    );
+    storage.setItem(STORAGE_KEY, JSON.stringify(userPlans));
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to save plans to browser storage.',
+    };
+  }
+}
+
+function parseSseChunk(chunk: string): StreamEvent | null {
+  const lines = chunk
+    .split('\n')
+    .filter((line) => line.startsWith('data:'))
+    .map((line) => line.slice(5).trim());
+
+  if (lines.length === 0) return null;
+  const jsonStr = lines.join('');
+  try {
+    const parsed: unknown = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== 'object' || !('type' in parsed)) {
+      return null;
+    }
+    const event = parsed as StreamEvent;
+    if (event.type === 'complete' && !isValidEventPlanResult(event.result)) {
+      return {
+        type: 'error',
+        code: 'MALFORMED_RESULT',
+        message: 'Server returned an incomplete event plan payload.',
+      };
+    }
+    return event;
   } catch {
-    // Ignore storage quota errors gracefully
+    return null;
   }
 }
 
@@ -68,6 +117,16 @@ export async function streamGenerateEventPlan(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let receivedTerminalEvent = false;
+
+  const dispatchChunk = (chunk: string) => {
+    const parsed = parseSseChunk(chunk);
+    if (!parsed) return;
+    if (parsed.type === 'complete' || parsed.type === 'error') {
+      receivedTerminalEvent = true;
+    }
+    onEvent(parsed);
+  };
 
   while (true) {
     const { done, value } = await reader.read();
@@ -78,31 +137,31 @@ export async function streamGenerateEventPlan(
     buffer = chunks.pop() ?? '';
 
     for (const chunk of chunks) {
-      const lines = chunk
-        .split('\n')
-        .filter((line) => line.startsWith('data:'))
-        .map((line) => line.slice(5).trim());
-
-      if (lines.length === 0) continue;
-      const jsonStr = lines.join('');
-      try {
-        const parsed = JSON.parse(jsonStr) as StreamEvent;
-        onEvent(parsed);
-      } catch {
-        // Skip malformed chunk
-      }
+      dispatchChunk(chunk);
     }
+  }
+
+  if (buffer.trim()) {
+    dispatchChunk(buffer);
+  }
+
+  if (!receivedTerminalEvent && !signal?.aborted) {
+    throw new Error('Event stream ended unexpectedly before receiving the final plan.');
   }
 }
 
 export function buildPlanMarkdown(plan: EventPlanResult): string {
   const { input, schedule, budget, checklist, riskReport } = plan;
   const totalBudget = budget.reduce((s, b) => s + b.allocated, 0);
+  const verdictDisplay = plan.editedSinceAudit
+    ? `${riskReport.verdict} (Modified locally — Re-audit required)`
+    : riskReport.verdict;
 
   const lines: string[] = [
     `# ${input.title}`,
     `${input.eventType} · ${formatDateLong(input.date)} · ${input.startTime}–${input.endTime} · ${input.guests} guests · Budget: ${formatMoney(input.budget, input.currency)}`,
     input.venue ? `Venue: ${input.venue}` : '',
+    plan.source === 'sample' ? '> SAMPLE DATA — DEMONSTRATION ONLY' : '',
     '',
     '## Executive Strategy (Mastermind)',
     plan.mastermind.strategySummary,
@@ -114,7 +173,7 @@ export function buildPlanMarkdown(plan: EventPlanResult): string {
       (s) => `| ${s.startTime}–${s.endTime} | ${s.title} | ${s.phase} | ${s.location} | ${s.owner} |`
     ),
     '',
-    `## Budget Breakdown (Allocated: ${formatMoney(totalBudget, input.currency)} / ${formatMoney(input.budget, input.currency)})`,
+    `## Budget Breakdown (AI-GENERATED ESTIMATES · Allocated: ${formatMoney(totalBudget, input.currency)} / ${formatMoney(input.budget, input.currency)})`,
     '| Category | Allocated | Scope | Priority |',
     '| --- | ---: | --- | --- |',
     ...budget.map(
@@ -127,7 +186,7 @@ export function buildPlanMarkdown(plan: EventPlanResult): string {
       (c) => `- [${c.completed ? 'x' : ' '}] **${c.dueWindow}** (${c.category} · ${c.owner}): ${c.task}`
     ),
     '',
-    `## Devil's Advocate Audit (${riskReport.verdict})`,
+    `## Devil's Advocate Audit (${verdictDisplay})`,
     riskReport.executiveSummary,
     '',
     ...riskReport.findings.map(
@@ -151,7 +210,7 @@ export function triggerFileDownload(filename: string, content: string, mimeType:
 }
 
 export function buildBudgetCsv(plan: EventPlanResult): string {
-  const header = ['Category', 'Allocated', 'Currency', 'Priority', 'Vendor / Scope', 'Notes'];
+  const header = ['Category', 'Allocated (Estimate)', 'Currency', 'Priority', 'Vendor / Scope', 'Notes'];
   const escapeCsv = (val: string | number) => `"${String(val).replaceAll('"', '""')}"`;
   const rows = plan.budget.map((b) =>
     [b.category, b.allocated, plan.input.currency, b.priority, b.vendorOrScope, b.notes]

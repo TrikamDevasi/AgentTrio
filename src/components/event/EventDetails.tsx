@@ -32,7 +32,8 @@ export function EventDetails({ plan, onCreateNew, onExport }: EventDetailsProps)
 
   const isUnresolved = riskReport.verdict === 'Unresolved Issues';
   const needsRevision = riskReport.verdict === 'Needs Revision';
-  const isApproved = !isUnresolved && !needsRevision;
+  const isEdited = Boolean(plan.editedSinceAudit);
+  const isApproved = !isUnresolved && !needsRevision && !isEdited;
 
   const slug = input.title
     .toLowerCase()
@@ -56,8 +57,10 @@ export function EventDetails({ plan, onCreateNew, onExport }: EventDetailsProps)
       <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5 pb-6 border-b border-[var(--border-subtle)]">
         <div className="space-y-2.5 min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <StatusBadge tone={plan.source === 'ai-live' ? 'accent' : 'neutral'}>
-              {plan.source === 'ai-live' ? 'Live AI Production' : 'Reference Plan'}
+            <StatusBadge tone={plan.source === 'ai-live' ? 'accent' : 'warning'}>
+              {plan.source === 'ai-live'
+                ? 'Live AI Production'
+                : 'SAMPLE DATA — DEMONSTRATION ONLY'}
             </StatusBadge>
             <span className="font-mono uppercase tracking-[0.08em] text-[11px] font-semibold text-[var(--text-secondary)]">
               {input.eventType}
@@ -87,7 +90,12 @@ export function EventDetails({ plan, onCreateNew, onExport }: EventDetailsProps)
           </h1>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-            {isApproved ? (
+            {isEdited ? (
+              <span className="inline-flex items-center gap-1.5 text-[#9B6B1E]">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Plan edited locally — previous AI audit approval invalidated. Re-audit required.
+              </span>
+            ) : isApproved ? (
               <span className="inline-flex items-center gap-1.5 text-[var(--status-success)]">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 Your production plan is verified and ready for execution.
@@ -203,21 +211,27 @@ export function EventDetails({ plan, onCreateNew, onExport }: EventDetailsProps)
           </dt>
           <dd
             className={`text-sm font-semibold flex items-center gap-1.5 pt-0.5 ${
-              isUnresolved
-                ? 'text-[var(--status-error)]'
-                : needsRevision
-                  ? 'text-[var(--status-warning)]'
-                  : 'text-[var(--status-success)]'
+              isEdited
+                ? 'text-[#9B6B1E]'
+                : isUnresolved
+                  ? 'text-[var(--status-error)]'
+                  : needsRevision
+                    ? 'text-[var(--status-warning)]'
+                    : 'text-[var(--status-success)]'
             }`}
           >
-            {isUnresolved ? (
+            {isEdited ? (
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : isUnresolved ? (
               <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
             ) : needsRevision ? (
               <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
             ) : (
               <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             )}
-            <span className="truncate">{riskReport.verdict}</span>
+            <span className="truncate">
+              {isEdited ? 'Re-Audit Required' : riskReport.verdict}
+            </span>
           </dd>
           <div className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
             {riskReport.revisionCount} revision{riskReport.revisionCount === 1 ? '' : 's'} ·{' '}

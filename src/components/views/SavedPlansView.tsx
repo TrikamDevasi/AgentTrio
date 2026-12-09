@@ -43,8 +43,8 @@ export function SavedPlansView({
             Saved Event Plans
           </h1>
           <p className="text-sm text-[var(--text-muted)] max-w-[62ch]">
-            Reopen any live AI-generated or reference plan. All checklist updates and budget edits
-            are saved automatically in your browser.
+            Your generated event plans are saved locally in this browser&apos;s storage (not synced
+            across devices).
           </p>
         </div>
 
@@ -76,10 +76,10 @@ export function SavedPlansView({
 
       {filtered.length === 0 ? (
         <EmptyState
-          title={plans.length === 0 ? 'No saved plans yet' : 'No matching plans'}
+          title={plans.length === 0 ? 'No events created yet' : 'No matching plans'}
           description={
             plans.length === 0
-              ? 'Create your first event brief to run Mastermind, Workhorse, and Devil’s Advocate.'
+              ? 'Create your first event brief to run Mastermind, Workhorse, and Devil’s Advocate. Generated plans are saved in this browser.'
               : 'Try a different keyword, clear your search filter, or create a fresh event plan.'
           }
           action={
@@ -112,11 +112,9 @@ export function SavedPlansView({
                 >
                   <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <StatusBadge tone={plan.source === 'ai-live' ? 'accent' : 'neutral'}>
-                        {plan.source === 'ai-live' ? 'Live AI' : 'Sample'}
-                      </StatusBadge>
-                      <StatusBadge tone={isUnresolved ? 'error' : 'success'}>
-                        {plan.riskReport.verdict}
+                      <StatusBadge tone="accent">Generated Plan</StatusBadge>
+                      <StatusBadge tone={plan.editedSinceAudit ? 'warning' : isUnresolved ? 'error' : 'success'}>
+                        {plan.editedSinceAudit ? 'Modified · Re-Audit Required' : plan.riskReport.verdict}
                       </StatusBadge>
                     </div>
                     <div className="font-display text-xl text-[var(--text-primary)] break-words">
@@ -204,11 +202,9 @@ export function SavedPlansView({
                     >
                       <td className="py-4 px-5">
                         <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <StatusBadge tone={plan.source === 'ai-live' ? 'accent' : 'neutral'}>
-                            {plan.source === 'ai-live' ? 'Live AI' : 'Sample'}
-                          </StatusBadge>
-                          <StatusBadge tone={isUnresolved ? 'error' : 'success'}>
-                            {plan.riskReport.verdict}
+                          <StatusBadge tone="accent">Generated Plan</StatusBadge>
+                          <StatusBadge tone={plan.editedSinceAudit ? 'warning' : isUnresolved ? 'error' : 'success'}>
+                            {plan.editedSinceAudit ? 'Modified · Re-Audit Required' : plan.riskReport.verdict}
                           </StatusBadge>
                         </div>
                         <div className="font-semibold text-[var(--text-primary)] break-words">

@@ -7,10 +7,12 @@ import type { AgentRole, EventPlanResult } from '../../types/event';
 import { AgentEmblem, Button, StatusBadge } from '../ui/primitives';
 
 interface OverviewViewProps {
-  samplePlans: EventPlanResult[];
+  userPlans: EventPlanResult[];
+  demoPlans: EventPlanResult[];
   onStartPlanning: () => void;
   onExploreWorkflow: () => void;
   onInspectPlan: (planId: string) => void;
+  onInspectDemo: (planId: string) => void;
 }
 
 const HERO_AGENTS: {
@@ -63,10 +65,12 @@ const HERO_AGENTS: {
 ];
 
 export function OverviewView({
-  samplePlans,
+  userPlans,
+  demoPlans,
   onStartPlanning,
   onExploreWorkflow,
   onInspectPlan,
+  onInspectDemo,
 }: OverviewViewProps) {
   const [selectedRole, setSelectedRole] = useState<AgentRole>('devils-advocate');
   const activeAgent = HERO_AGENTS.find((a) => a.role === selectedRole) ?? HERO_AGENTS[2];
@@ -303,34 +307,100 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* Audited Sample Briefs Ledger */}
-      {samplePlans.length > 0 && (
+      {/* User-Generated Productions (Only when real user plans exist) */}
+      {userPlans.length > 0 && (
         <section className="border-t border-[var(--border-subtle)] pt-12 space-y-6">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
-                Reference Productions
+              <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent)] font-semibold">
+                Your Productions (Saved in This Browser)
               </div>
               <h2 className="font-display text-3xl text-[var(--text-primary)]">
-                Inspect Audited Event Plans
+                Recent Generated Plans
               </h2>
             </div>
-            <span className="text-xs text-[var(--text-muted)]">
-              Sample &amp; locally saved plans open directly in Command Centre
+            <span className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
+              {userPlans.length} saved {userPlans.length === 1 ? 'plan' : 'plans'}
             </span>
           </div>
 
           <div className="panel-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
-            {samplePlans.slice(0, 3).map((plan) => (
+            {userPlans.slice(0, 3).map((plan) => (
               <div
                 key={plan.id}
                 className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[var(--bg-hover)] transition-colors"
               >
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <StatusBadge tone={plan.source === 'ai-live' ? 'accent' : 'neutral'}>
-                      {plan.source === 'ai-live' ? 'Live AI Plan' : 'Sample Brief'}
-                    </StatusBadge>
+                    <StatusBadge tone="accent">Live AI Plan</StatusBadge>
+                    {plan.editedSinceAudit && (
+                      <StatusBadge tone="warning">Modified · Re-Audit Required</StatusBadge>
+                    )}
+                    <span className="font-medium text-[var(--text-secondary)]">
+                      {plan.input.eventType}
+                    </span>
+                    <span aria-hidden="true" className="text-[var(--border-default)]">
+                      ·
+                    </span>
+                    <span className="font-mono tabular-nums text-[var(--text-muted)]">
+                      {formatDateLong(plan.input.date)}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-2xl text-[var(--text-primary)] break-words">
+                    {plan.input.title}
+                  </h3>
+                  <p className="text-xs text-[var(--text-muted)] max-w-2xl line-clamp-1">
+                    {plan.mastermind.strategySummary}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-5 shrink-0">
+                  <div className="text-left md:text-right">
+                    <div className="font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
+                      {formatMoney(plan.input.budget, plan.input.currency)}
+                    </div>
+                    <div className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+                      {plan.input.guests} guests ·{' '}
+                      {plan.editedSinceAudit ? 'Edited locally' : plan.riskReport.verdict}
+                    </div>
+                  </div>
+                  <Button variant="secondary" size="sm" onClick={() => onInspectPlan(plan.id)}>
+                    <span>Open Plan</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Isolated Sample Demonstration Briefs */}
+      {demoPlans.length > 0 && (
+        <section className="border-t border-[var(--border-subtle)] pt-12 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone="warning">SAMPLE DATA — DEMONSTRATION ONLY</StatusBadge>
+              </div>
+              <h2 className="font-display text-3xl text-[var(--text-primary)]">
+                Example Output Walkthroughs
+              </h2>
+            </div>
+            <span className="text-xs text-[var(--text-muted)]">
+              Static demonstration examples · Not stored in your saved plans
+            </span>
+          </div>
+
+          <div className="panel-card rounded-2xl divide-y divide-[var(--border-subtle)] overflow-hidden">
+            {demoPlans.map((plan) => (
+              <div
+                key={plan.id}
+                className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[var(--bg-hover)] transition-colors"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <StatusBadge tone="neutral">Demo Example</StatusBadge>
                     <span className="font-medium text-[var(--text-secondary)]">
                       {plan.input.eventType}
                     </span>
@@ -358,12 +428,8 @@ export function OverviewView({
                       {plan.input.guests} guests · {plan.riskReport.verdict}
                     </div>
                   </div>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => onInspectPlan(plan.id)}
-                  >
-                    <span>Open Plan</span>
+                  <Button variant="secondary" size="sm" onClick={() => onInspectDemo(plan.id)}>
+                    <span>Preview Demo</span>
                     <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Button>
                 </div>

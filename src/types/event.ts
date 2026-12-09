@@ -157,6 +157,7 @@ export interface EventPlanResult {
   id: string;
   createdAt: string;
   source: 'ai-live' | 'sample';
+  editedSinceAudit?: boolean;
   input: EventInput;
   mastermind: MastermindPlan;
   schedule: ScheduleItem[];
