@@ -24,6 +24,25 @@ export function getCorsOrigins(): string[] {
     .filter(Boolean);
 }
 
+export function getSupabaseConfig() {
+  const url = (process.env.SUPABASE_URL ?? '').trim();
+  const anonKey = (process.env.SUPABASE_ANON_KEY ?? '').trim();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? '').trim();
+  const isConfigured = Boolean(
+    url &&
+      anonKey &&
+      serviceRoleKey &&
+      !url.includes('your-project') &&
+      !serviceRoleKey.includes('your_supabase')
+  );
+  return { url, anonKey, serviceRoleKey, isConfigured };
+}
+
+export function getCookieDomain(): string | undefined {
+  const raw = (process.env.COOKIE_DOMAIN ?? '').trim();
+  return raw.length > 0 ? raw : undefined;
+}
+
 export const env = {
   PORT: parsePort(process.env.PORT),
   NODE_ENV: process.env.NODE_ENV ?? 'development',
@@ -34,9 +53,16 @@ export const env = {
   get CORS_ORIGIN(): string {
     return process.env.CORS_ORIGIN ?? '';
   },
+  get COOKIE_DOMAIN(): string | undefined {
+    return getCookieDomain();
+  },
 };
 
-export function validateStartupEnv(): { hasGeminiKey: boolean; model: string } {
+export function validateStartupEnv(): {
+  hasGeminiKey: boolean;
+  hasSupabase: boolean;
+  model: string;
+} {
   const model = getGeminiModel();
   if (!model) {
     throw new Error('GEMINI_MODEL cannot be empty.');
@@ -44,6 +70,7 @@ export function validateStartupEnv(): { hasGeminiKey: boolean; model: string } {
 
   const key = (process.env.GEMINI_API_KEY || env.GEMINI_API_KEY || '').trim();
   const hasGeminiKey = Boolean(key && key !== 'MY_GEMINI_API_KEY');
+  const hasSupabase = getSupabaseConfig().isConfigured;
 
-  return { hasGeminiKey, model };
+  return { hasGeminiKey, hasSupabase, model };
 }

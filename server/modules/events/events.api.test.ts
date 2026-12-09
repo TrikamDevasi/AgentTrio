@@ -73,7 +73,7 @@ const CLEAN_DEPS: OrchestratorDeps = {
 };
 
 async function startTestServer(options: Parameters<typeof createApiApp>[0]) {
-  const app = createApiApp(options);
+  const app = createApiApp({ authMiddleware: false, ...options });
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address() as AddressInfo;
