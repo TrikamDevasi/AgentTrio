@@ -131,11 +131,16 @@ Verified directly against `package.json`:
 
 ## 8. Installation
 
+- **Supported Runtime:** Node.js `>=22.12.0` (required by `@google/genai` `>=22.0.0` and `vite` `^20.19.0 || >=22.12.0`)
+- **Canonical Package Manager:** `npm` (locked via `package-lock.json`)
+
 ```bash
 git clone https://github.com/TrikamDevasi/AgentTrio.git
 cd AgentTrio
-npm install
+npm ci
 ```
+
+For local interactive development you can also use `npm install`.
 
 ---
 
