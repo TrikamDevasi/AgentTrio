@@ -1,32 +1,21 @@
-import { ArrowRight, RotateCcw } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowRight, Minus, Plus, RotateCcw } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { parseTimeMinutes } from '../../lib/format';
 import { QUICK_PRESETS } from '../../lib/samplePlans';
 import { EVENT_LIMITS, getTodayIsoDate, validateEventDate } from '../../lib/validation';
-import type { CurrencyCode, EventInput, EventType } from '../../types/event';
+import type { CurrencyCode, EventInput } from '../../types/event';
 import { Button } from '../ui/primitives';
+import type { LiveBriefDraft } from './EventBriefPreview';
 import { EventTypeSelector } from './EventTypeSelector';
 
 interface EventFormProps {
   onSubmit: (input: EventInput) => void;
   isRunning: boolean;
   onResetStream?: () => void;
+  onDraftChange?: (draft: LiveBriefDraft) => void;
 }
 
-interface FormDraft {
-  title: string;
-  eventType: EventType;
-  date: string;
-  startTime: string;
-  endTime: string;
-  budget: string;
-  currency: CurrencyCode;
-  guests: string;
-  venue: string;
-  notes: string;
-}
-
-const EMPTY_DRAFT: FormDraft = {
+const EMPTY_DRAFT: LiveBriefDraft = {
   title: '',
   eventType: 'College Fest',
   date: '',
@@ -48,11 +37,15 @@ const FIELD_IDS: Record<string, string> = {
   guests: 'event-guests',
 };
 
-export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps) {
-  const [draft, setDraft] = useState<FormDraft>(EMPTY_DRAFT);
+export function EventForm({ onSubmit, isRunning, onResetStream, onDraftChange }: EventFormProps) {
+  const [draft, setDraft] = useState<LiveBriefDraft>(EMPTY_DRAFT);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const updateField = <K extends keyof FormDraft>(key: K, val: FormDraft[K]) => {
+  useEffect(() => {
+    onDraftChange?.(draft);
+  }, [draft, onDraftChange]);
+
+  const updateField = <K extends keyof LiveBriefDraft>(key: K, val: LiveBriefDraft[K]) => {
     setDraft((prev) => ({ ...prev, [key]: val }));
     if (errors[key]) {
       setErrors((prev) => {
@@ -83,6 +76,16 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
     setDraft(EMPTY_DRAFT);
     setErrors({});
     onResetStream?.();
+  };
+
+  const stepGuests = (delta: number) => {
+    const current = Number(draft.guests);
+    const base = Number.isInteger(current) && current >= EVENT_LIMITS.GUESTS_MIN ? current : 20;
+    const next = Math.min(
+      EVENT_LIMITS.GUESTS_MAX,
+      Math.max(EVENT_LIMITS.GUESTS_MIN, base + delta)
+    );
+    updateField('guests', String(next));
   };
 
   const handleSubmit = (e: FormEvent) => {
@@ -153,37 +156,31 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
     });
   };
 
-  const budgetVal = Number(draft.budget);
-  const guestsVal = Number(draft.guests);
-  const perGuestHint =
-    Number.isFinite(budgetVal) && budgetVal > 0 && Number.isFinite(guestsVal) && guestsVal > 0
-      ? `${draft.currency} ${(budgetVal / guestsVal).toFixed(2)} per guest`
-      : null;
-
   return (
     <form
       onSubmit={handleSubmit}
       noValidate
-      className="panel-card rounded-xl p-5 sm:p-7 space-y-6"
+      className="panel-card rounded-2xl p-5 sm:p-7 space-y-6"
     >
       <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-5">
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-xl font-bold text-[var(--text-primary)]">Event Brief</h2>
-          <p className="text-sm text-[var(--text-muted)] mt-1">
-            Provide your constraints so Mastermind, Workhorse, and Devil&apos;s Advocate can plan
-            and audit together.
-          </p>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-[var(--accent)] font-semibold">
+            Event Brief Studio
+          </div>
+          <h2 className="font-display text-2xl sm:text-3xl text-[var(--text-primary)] leading-tight">
+            Let&apos;s create something worth remembering.
+          </h2>
         </div>
-        <Button variant="secondary" size="sm" onClick={handleClear} disabled={isRunning}>
-          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} absoluteStrokeWidth aria-hidden="true" />
-          <span>Clear</span>
+        <Button variant="ghost" size="sm" onClick={handleClear} disabled={isRunning}>
+          <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+          <span>Reset</span>
         </Button>
       </div>
 
       {/* Quick Fill Presets */}
       <div className="space-y-2">
-        <div className="text-xs font-medium text-[var(--text-caption)]">
-          Quick-fill example brief
+        <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--text-muted)]">
+          Quick-fill production templates
         </div>
         <div className="flex flex-wrap gap-2">
           {QUICK_PRESETS.map((preset) => (
@@ -192,10 +189,12 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
               type="button"
               disabled={isRunning}
               onClick={() => applyPreset(preset.input)}
-              className="text-left px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:border-[var(--border-default)] text-xs cursor-pointer transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="text-left px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-muted)] hover:border-[var(--border-default)] hover:bg-[var(--bg-hover)] text-xs cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <span className="font-semibold text-[var(--text-primary)]">{preset.label}</span>
-              <span className="text-[var(--text-muted)] ml-1.5 tabular-nums">{preset.summary}</span>
+              <span className="text-[var(--text-muted)] ml-1.5 font-mono text-[11px] tabular-nums">
+                {preset.summary}
+              </span>
             </button>
           ))}
         </div>
@@ -203,7 +202,10 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
 
       {/* Event Name */}
       <div className="space-y-1.5">
-        <label htmlFor="event-title" className="block text-sm font-semibold text-[var(--text-primary)]">
+        <label
+          htmlFor="event-title"
+          className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
+        >
           Event Name
         </label>
         <input
@@ -216,7 +218,7 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
           placeholder="e.g. TechSpark Annual College Fest"
           aria-invalid={Boolean(errors.title)}
           aria-describedby={errors.title ? 'event-title-error' : undefined}
-          className="input-field w-full px-3.5 py-2.5 text-base sm:text-sm rounded-lg"
+          className="input-field w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl"
         />
         {errors.title && (
           <p id="event-title-error" className="text-xs font-medium text-[var(--status-error)]">
@@ -235,7 +237,10 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
       {/* Date & Time Window */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="space-y-1.5">
-          <label htmlFor="event-date" className="block text-sm font-semibold text-[var(--text-primary)]">
+          <label
+            htmlFor="event-date"
+            className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
+          >
             Event Date
           </label>
           <input
@@ -248,7 +253,7 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
             disabled={isRunning}
             aria-invalid={Boolean(errors.date)}
             aria-describedby={errors.date ? 'event-date-error' : undefined}
-            className="input-field w-full px-3 py-2.5 text-base sm:text-sm rounded-lg font-mono tabular-nums"
+            className="input-field w-full px-3 py-2.5 text-base sm:text-sm rounded-xl font-mono tabular-nums"
           />
           {errors.date && (
             <p id="event-date-error" className="text-xs font-medium text-[var(--status-error)]">
@@ -260,7 +265,7 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
         <div className="space-y-1.5">
           <label
             htmlFor="event-start-time"
-            className="block text-sm font-semibold text-[var(--text-primary)]"
+            className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
           >
             Start Time
           </label>
@@ -273,7 +278,7 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
             disabled={isRunning}
             aria-invalid={Boolean(errors.startTime)}
             aria-describedby={errors.startTime ? 'event-start-time-error' : undefined}
-            className="input-field w-full px-3 py-2.5 text-base sm:text-sm rounded-lg font-mono tabular-nums"
+            className="input-field w-full px-3 py-2.5 text-base sm:text-sm rounded-xl font-mono tabular-nums"
           />
           {errors.startTime && (
             <p
@@ -288,7 +293,7 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
         <div className="space-y-1.5">
           <label
             htmlFor="event-end-time"
-            className="block text-sm font-semibold text-[var(--text-primary)]"
+            className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
           >
             End Time
           </label>
@@ -301,7 +306,7 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
             disabled={isRunning}
             aria-invalid={Boolean(errors.endTime)}
             aria-describedby={errors.endTime ? 'event-end-time-error' : undefined}
-            className="input-field w-full px-3 py-2.5 text-base sm:text-sm rounded-lg font-mono tabular-nums"
+            className="input-field w-full px-3 py-2.5 text-base sm:text-sm rounded-xl font-mono tabular-nums"
           />
           {errors.endTime && (
             <p id="event-end-time-error" className="text-xs font-medium text-[var(--status-error)]">
@@ -311,26 +316,19 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
         </div>
       </div>
 
-      {/* Budget & Guest Count */}
+      {/* Currency-Aware Budget & Guest Control */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <label
-              htmlFor="event-budget"
-              className="block text-sm font-semibold text-[var(--text-primary)]"
-            >
-              Total Budget
-            </label>
-            {perGuestHint && (
-              <span className="text-xs font-mono tabular-nums text-[var(--text-caption)]">
-                {perGuestHint}
-              </span>
-            )}
-          </div>
+          <label
+            htmlFor="event-budget"
+            className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
+          >
+            Total Budget
+          </label>
           <div
-            className={`flex rounded-lg border overflow-hidden transition-[border-color,box-shadow] duration-150 focus-within:ring-3 ${
+            className={`flex rounded-xl border overflow-hidden transition-[border-color,box-shadow] duration-150 focus-within:ring-3 ${
               errors.budget
-                ? 'border-[var(--status-error)] focus-within:border-[var(--status-error)] focus-within:ring-[rgba(185,28,28,0.16)]'
+                ? 'border-[var(--status-error)] focus-within:border-[var(--status-error)] focus-within:ring-[rgba(199,79,73,0.18)]'
                 : 'border-[var(--border-input)] hover:border-[var(--text-muted)] focus-within:border-[var(--accent)] focus-within:ring-[var(--focus-ring-soft)]'
             }`}
           >
@@ -342,12 +340,12 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
               value={draft.currency}
               onChange={(e) => updateField('currency', e.target.value as CurrencyCode)}
               disabled={isRunning}
-              className="bg-[var(--bg-subtle)] border-r border-[var(--border-default)] px-2.5 text-base sm:text-sm font-mono font-medium text-[var(--text-secondary)] focus:outline-2 focus:outline-transparent disabled:cursor-not-allowed"
+              className="bg-[var(--bg-muted)] border-r border-[var(--border-subtle)] px-3 text-base sm:text-sm font-mono font-semibold text-[var(--text-primary)] focus:outline-none disabled:cursor-not-allowed"
             >
-              <option value="USD">USD</option>
-              <option value="INR">INR</option>
-              <option value="EUR">EUR</option>
-              <option value="GBP">GBP</option>
+              <option value="USD">USD $</option>
+              <option value="INR">INR ₹</option>
+              <option value="EUR">EUR €</option>
+              <option value="GBP">GBP £</option>
             </select>
             <input
               id="event-budget"
@@ -362,7 +360,7 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
               placeholder="5000"
               aria-invalid={Boolean(errors.budget)}
               aria-describedby={errors.budget ? 'event-budget-error' : undefined}
-              className="w-full px-3 py-2.5 text-base sm:text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] font-mono tabular-nums placeholder:text-[var(--text-caption)] focus:outline-2 focus:outline-transparent disabled:bg-[var(--bg-subtle)] disabled:text-[var(--text-muted)]"
+              className="w-full px-3 py-2.5 text-base sm:text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] font-mono tabular-nums placeholder:text-[var(--text-caption)] focus:outline-none disabled:bg-[var(--bg-subtle)] disabled:text-[var(--text-muted)]"
             />
           </div>
           {errors.budget && (
@@ -375,25 +373,45 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
         <div className="space-y-1.5">
           <label
             htmlFor="event-guests"
-            className="block text-sm font-semibold text-[var(--text-primary)]"
+            className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
           >
             Number of Guests
           </label>
-          <input
-            id="event-guests"
-            name="guests"
-            type="number"
-            min={EVENT_LIMITS.GUESTS_MIN}
-            max={EVENT_LIMITS.GUESTS_MAX}
-            step={1}
-            value={draft.guests}
-            onChange={(e) => updateField('guests', e.target.value)}
-            disabled={isRunning}
-            placeholder="150"
-            aria-invalid={Boolean(errors.guests)}
-            aria-describedby={errors.guests ? 'event-guests-error' : undefined}
-            className="input-field w-full px-3.5 py-2.5 text-base sm:text-sm rounded-lg font-mono tabular-nums"
-          />
+          <div className="flex items-stretch gap-1.5">
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => stepGuests(-10)}
+              aria-label="Decrease guests by 10"
+              className="px-2.5 rounded-xl border border-[var(--border-input)] bg-[var(--bg-muted)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
+            >
+              <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+            <input
+              id="event-guests"
+              name="guests"
+              type="number"
+              min={EVENT_LIMITS.GUESTS_MIN}
+              max={EVENT_LIMITS.GUESTS_MAX}
+              step={1}
+              value={draft.guests}
+              onChange={(e) => updateField('guests', e.target.value)}
+              disabled={isRunning}
+              placeholder="150"
+              aria-invalid={Boolean(errors.guests)}
+              aria-describedby={errors.guests ? 'event-guests-error' : undefined}
+              className="input-field w-full px-3 py-2.5 text-base sm:text-sm rounded-xl font-mono tabular-nums text-center"
+            />
+            <button
+              type="button"
+              disabled={isRunning}
+              onClick={() => stepGuests(10)}
+              aria-label="Increase guests by 10"
+              className="px-2.5 rounded-xl border border-[var(--border-input)] bg-[var(--bg-muted)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
           {errors.guests && (
             <p id="event-guests-error" className="text-xs font-medium text-[var(--status-error)]">
               {errors.guests}
@@ -402,14 +420,14 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
         </div>
       </div>
 
-      {/* Venue & Notes */}
+      {/* Venue & Production Notes */}
       <div className="space-y-4">
         <div className="space-y-1.5">
           <label
             htmlFor="event-venue"
-            className="block text-sm font-semibold text-[var(--text-primary)]"
+            className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
           >
-            Venue or Setting <span className="font-normal text-[var(--text-caption)]">(optional)</span>
+            Venue or Setting <span className="normal-case font-sans font-normal text-[var(--text-muted)]">(optional)</span>
           </label>
           <input
             id="event-venue"
@@ -418,18 +436,18 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
             value={draft.venue}
             onChange={(e) => updateField('venue', e.target.value)}
             disabled={isRunning}
-            placeholder="e.g. Main Auditorium, Rooftop Terrace, Studio Room 3B"
-            className="input-field w-full px-3.5 py-2.5 text-base sm:text-sm rounded-lg"
+            placeholder="e.g. Main Auditorium & North Quad"
+            className="input-field w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl"
           />
         </div>
 
         <div className="space-y-1.5">
           <label
             htmlFor="event-notes"
-            className="block text-sm font-semibold text-[var(--text-primary)]"
+            className="block text-xs font-mono uppercase tracking-[0.08em] font-semibold text-[var(--text-secondary)]"
           >
-            Special Requirements{' '}
-            <span className="font-normal text-[var(--text-caption)]">(optional)</span>
+            Constraints &amp; Special Notes{' '}
+            <span className="normal-case font-sans font-normal text-[var(--text-muted)]">(optional)</span>
           </label>
           <textarea
             id="event-notes"
@@ -438,24 +456,19 @@ export function EventForm({ onSubmit, isRunning, onResetStream }: EventFormProps
             value={draft.notes}
             onChange={(e) => updateField('notes', e.target.value)}
             disabled={isRunning}
-            placeholder="Dietary preferences, live AV equipment, outdoor rain contingency, VIP speakers..."
-            className="input-field w-full px-3.5 py-2.5 text-base sm:text-sm rounded-lg resize-y"
+            placeholder="Dietary requirements, stage equipment, outdoor power, or check-in goals…"
+            className="input-field w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl resize-y"
           />
         </div>
       </div>
 
-      <div className="pt-3 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-subtle)]">
-        <p className="text-xs text-[var(--text-caption)]">
-          Runs live Mastermind, Workhorse, and Devil&apos;s Advocate review with automatic revision.
-        </p>
-        <Button type="submit" variant="primary" size="md" disabled={isRunning} className="px-5 py-2.5">
-          <span>{isRunning ? 'Agents Collaborating…' : 'Generate Audited Plan'}</span>
-          <ArrowRight
-            className="w-4 h-4 rtl:-scale-x-100"
-            strokeWidth={2}
-            absoluteStrokeWidth
-            aria-hidden="true"
-          />
+      <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)]">
+        <span className="text-xs text-[var(--text-muted)]">
+          Mastermind, Workhorse &amp; Devil&apos;s Advocate execute via live SSE.
+        </span>
+        <Button type="submit" variant="primary" size="lg" disabled={isRunning}>
+          <span>{isRunning ? 'Agents Collaborating…' : 'Dispatch Agent Trio'}</span>
+          <ArrowRight className="w-4 h-4 rtl:-scale-x-100" strokeWidth={2} aria-hidden="true" />
         </Button>
       </div>
     </form>

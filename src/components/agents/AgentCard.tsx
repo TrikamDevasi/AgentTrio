@@ -1,160 +1,133 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ClipboardList,
-  Compass,
-  Loader2,
-  ShieldAlert,
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, Loader2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import type { AgentRole, AgentStatus } from '../../types/event';
+import { AgentEmblem } from '../ui/primitives';
 
 interface AgentCardProps {
   role: AgentRole;
   status: AgentStatus;
   detail?: string;
+  expandedContent?: ReactNode;
 }
 
 const AGENT_META: Record<
   AgentRole,
   {
+    step: string;
     name: string;
     subtitle: string;
     responsibility: string;
-    Icon: typeof Compass;
-    iconBoxClass: string;
-    iconClass: string;
-    activeBorderClass: string;
+    accentText: string;
+    iconBox: string;
+    activeBorder: string;
+    dotColor: string;
   }
 > = {
   mastermind: {
+    step: '01',
     name: 'Mastermind',
-    subtitle: 'Task Architect',
+    subtitle: 'Strategic Planner',
     responsibility:
-      'Breaks the event brief into concrete workstreams, budget ratios, and hard constraints.',
-    Icon: Compass,
-    iconBoxClass: 'bg-[var(--agent-mastermind-bg)] border-[var(--agent-mastermind-border)]',
-    iconClass: 'text-[var(--agent-mastermind)]',
-    activeBorderClass: 'border-[var(--agent-mastermind)]',
+      'Breaks event constraints into prioritized workstreams, budget guidelines, and transition targets.',
+    accentText: 'text-[var(--agent-mastermind)]',
+    iconBox: 'bg-[var(--agent-mastermind-bg)] border-[var(--agent-mastermind-border)] text-[var(--agent-mastermind)]',
+    activeBorder: 'border-[var(--agent-mastermind)]',
+    dotColor: 'bg-[var(--agent-mastermind)]',
   },
   workhorse: {
+    step: '02',
     name: 'Workhorse',
-    subtitle: 'Execution Planner',
+    subtitle: 'Execution Engine',
     responsibility:
-      'Builds the clash-free schedule, exact budget split, and operational checklist—then applies audit fixes.',
-    Icon: ClipboardList,
-    iconBoxClass: 'bg-[var(--agent-workhorse-bg)] border-[var(--agent-workhorse-border)]',
-    iconClass: 'text-[var(--agent-workhorse)]',
-    activeBorderClass: 'border-[var(--agent-workhorse)]',
+      'Builds the chronological schedule, category budget split, and owner checklist—then applies audit revisions.',
+    accentText: 'text-[#9B6B1E]',
+    iconBox: 'bg-[var(--agent-workhorse-bg)] border-[var(--agent-workhorse-border)] text-[#9B6B1E]',
+    activeBorder: 'border-[var(--agent-workhorse)]',
+    dotColor: 'bg-[var(--agent-workhorse)]',
   },
   'devils-advocate': {
+    step: '03',
     name: "Devil's Advocate",
-    subtitle: 'Risk & Quality Auditor',
+    subtitle: 'Quality Inspection',
     responsibility:
-      'Hunts for overspending, clashing timings, bottlenecks, and forgotten items—sending work back to be fixed.',
-    Icon: ShieldAlert,
-    iconBoxClass: 'bg-[var(--agent-advocate-bg)] border-[var(--agent-advocate-border)]',
-    iconClass: 'text-[var(--agent-advocate)]',
-    activeBorderClass: 'border-[var(--agent-advocate)]',
+      'Audits budgets, schedule overlaps, missing tasks, and risks—returning flaws and verifying Round 2 fixes.',
+    accentText: 'text-[var(--agent-advocate)]',
+    iconBox: 'bg-[var(--agent-advocate-bg)] border-[var(--agent-advocate-border)] text-[var(--agent-advocate)]',
+    activeBorder: 'border-[var(--agent-advocate)]',
+    dotColor: 'bg-[var(--agent-advocate)]',
   },
 };
 
 const STATUS_DISPLAY: Record<AgentStatus, { label: string; textClass: string }> = {
-  idle: {
-    label: 'Standby',
-    textClass: 'text-[var(--text-caption)]',
-  },
-  working: {
-    label: 'Working',
-    textClass: 'text-[var(--accent)]',
-  },
-  reviewing: {
-    label: 'Auditing',
-    textClass: 'text-[var(--agent-advocate)]',
-  },
-  revising: {
-    label: 'Revising',
-    textClass: 'text-[var(--agent-workhorse)]',
-  },
-  completed: {
-    label: 'Verified',
-    textClass: 'text-[var(--status-success)]',
-  },
-  error: {
-    label: 'Blocked',
-    textClass: 'text-[var(--status-error)]',
-  },
+  idle: { label: 'Standby', textClass: 'text-[var(--text-caption)]' },
+  working: { label: 'Working', textClass: 'text-[var(--accent)]' },
+  reviewing: { label: 'Auditing', textClass: 'text-[var(--agent-advocate)]' },
+  revising: { label: 'Revising', textClass: 'text-[#9B6B1E]' },
+  completed: { label: 'Verified', textClass: 'text-[var(--status-success)]' },
+  error: { label: 'Blocked', textClass: 'text-[var(--status-error)]' },
 };
 
-export function AgentCard({ role, status, detail }: AgentCardProps) {
+export function AgentCard({ role, status, detail, expandedContent }: AgentCardProps) {
+  const [expanded, setExpanded] = useState(false);
   const meta = AGENT_META[role];
   const state = STATUS_DISPLAY[status];
-  const Icon = meta.Icon;
-
-  const isBusy = status === 'working' || status === 'reviewing' || status === 'revising';
-  const borderClass = isBusy
-    ? meta.activeBorderClass
-    : status === 'error'
-      ? 'border-[var(--status-error-border)]'
-      : 'border-[var(--border-subtle)]';
+  const isActive = status === 'working' || status === 'reviewing' || status === 'revising';
 
   return (
     <article
-      className={`bg-[var(--bg-surface)] border rounded-xl p-4 shadow-[var(--shadow-card)] transition-colors duration-150 ${borderClass}`}
+      className={`panel-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3.5 transition-colors duration-150 ${
+        isActive ? meta.activeBorder : ''
+      }`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${meta.iconBoxClass}`}
-          >
-            <Icon
-              className={`w-4 h-4 ${meta.iconClass}`}
-              strokeWidth={2}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
+      <div className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${meta.iconBox}`}>
+              <AgentEmblem role={role} size={19} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className={`font-mono text-[11px] tabular-nums ${meta.accentText}`}>
+                  {meta.step}
+                </span>
+                <h3 className="text-sm font-semibold text-[var(--text-primary)] truncate">
+                  {meta.name}
+                </h3>
+              </div>
+              <div className="text-xs text-[var(--text-muted)] truncate">{meta.subtitle}</div>
+            </div>
           </div>
-          <div className="min-w-0">
-            <h3 className="font-sans text-sm font-bold text-[var(--text-primary)] truncate">
-              {meta.name}
-            </h3>
-            <p className="text-xs text-[var(--text-caption)] truncate">{meta.subtitle}</p>
+
+          <div className={`inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 pt-0.5 ${state.textClass}`}>
+            {isActive && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />}
+            {status === 'completed' && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+            {status === 'error' && <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+            <span>{state.label}</span>
           </div>
         </div>
 
-        <div
-          className={`inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 ${state.textClass}`}
-        >
-          {isBusy && (
-            <Loader2
-              className="w-3.5 h-3.5 animate-spin"
-              strokeWidth={2}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          )}
-          {status === 'completed' && (
-            <CheckCircle2
-              className="w-3.5 h-3.5"
-              strokeWidth={2}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          )}
-          {status === 'error' && (
-            <AlertTriangle
-              className="w-3.5 h-3.5"
-              strokeWidth={2}
-              absoluteStrokeWidth
-              aria-hidden="true"
-            />
-          )}
-          <span>{state.label}</span>
-        </div>
+        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+          {detail || meta.responsibility}
+        </p>
       </div>
 
-      <p className="text-xs text-[var(--text-muted)] mt-3 leading-relaxed break-words">
-        {detail || meta.responsibility}
-      </p>
+      {expandedContent && (
+        <div className="pt-2 border-t border-[var(--border-subtle)]">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer py-1"
+          >
+            <span>{expanded ? 'Hide agent details' : 'Inspect agent output'}</span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 transition-transform duration-150 ${expanded ? 'rotate-180' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
+          {expanded && <div className="pt-2.5 space-y-2">{expandedContent}</div>}
+        </div>
+      )}
     </article>
   );
 }
